@@ -1,0 +1,46 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: The migration files match the schema
+        run: pnpm db:generate && test -z "$(git status --porcelain drizzle)"
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t api .
+      - name: Migrate, start and answer
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+        run: |
+          docker run --rm --network host -e DATABASE_URL api node dist/db/migrate.js
+          docker run --rm --network host -e DATABASE_URL api node dist/db/seed.js
+          docker run -d --name api --network host -e DATABASE_URL -e NODE_ENV=development api
+          for i in $(seq 1 20); do curl -sf localhost:4000/ready && break; sleep 1; done
+          curl -sf localhost:4000/api/products | grep -q utility || { docker logs api; exit 1; }

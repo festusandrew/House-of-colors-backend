@@ -28,6 +28,12 @@ describe("products", () => {
     const prices = (await user.get("/products?sort=price-asc")).json().data.map((p: any) => p.price);
     expect(prices).toEqual([...prices].sort((a, b) => a - b));
   });
+  it("finds several by key, and leaves out ones that are not on sale", async () => {
+    expect((await keys("?keys=linen,tee,nope")).sort()).toEqual(["linen", "tee"]);
+    expect(await keys("?keys=Not%20a%20key")).toEqual([]);
+    const { page } = (await user.get("/products?keys=linen,tee&limit=1")).json();
+    expect(page.total).toBe(2);
+  });
   it("pages without repeating or missing any", async () => {
     const pages = [...(await keys("?limit=4&sort=price-desc")), ...(await keys("?limit=4&page=2&sort=price-desc"))];
     expect(new Set(pages).size).toBe(6);

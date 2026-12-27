@@ -57,7 +57,7 @@ export const adminProduct = (ctx: Context, p: ProductRow) => ({
 });
 
 export type ProductQuery = {
-  q?: string | undefined; category?: string | undefined; collection?: string | undefined;
+  keys?: string[] | undefined; q?: string | undefined; category?: string | undefined; collection?: string | undefined;
   color: string[]; size: string[]; fit: string[]; price: string[];
   new?: unknown; best?: unknown; sort?: "featured" | "newest" | "price-asc" | "price-desc" | undefined;
   minPrice?: number | undefined; maxPrice?: number | undefined; status?: (typeof productStatuses)[number] | undefined;
@@ -77,6 +77,7 @@ export async function listProducts(db: Executor, q: ProductQuery) {
   const bands = q.price.flatMap((band) => priceBands[band] ? [priceBands[band]] : []);
   const where = and(
     q.status && eq(products.status, q.status),
+    q.keys ? inArray(products.key, q.keys) : undefined,
     q.q ? matchesWords(q.q) : undefined,
     q.category ? eq(products.category, q.category) : undefined,
     q.color.length ? inArray(products.color, q.color) : undefined,

@@ -6,9 +6,10 @@ import { z } from "zod";
 import type { Context } from "../../context.ts";
 import { categories, collections, discounts, fits, media, orderLines, products, productStatuses, sizes, variants } from "../../db/schema.ts";
 import { conflict, invalid, notFound } from "../../lib/errors.ts";
-import { colorHex, day, naira, pageInfo, paging, slug, text } from "../../lib/schemas.ts";
+import { colorHex, day, keyList, naira, pageInfo, paging, slug, text } from "../../lib/schemas.ts";
 import { adminProduct, findProducts, listCollections, listProducts, lockCatalog, refreshSearch, saveCollection, saveProduct } from "../catalog/service.ts";
 import { deleteDiscount, discountView, listDiscounts, saveDiscount } from "../discounts/service.ts";
+import { getSettings } from "../settings/service.ts";
 import { audit } from "./audit.ts";
 
 const access = { config: { permission: "catalog" as const } };
@@ -51,14 +52,15 @@ export const adminCatalogRoutes = (ctx: Context): FastifyPluginAsyncZod => async
   // ---- Products
   const tags = ["Admin: products"];
   const byKey = z.object({ key: slug });
-  app.get("/products", { ...access, schema: { tags, summary: "All products, including drafts", querystring: z.object({ ...paging, q: z.string().trim().max(100).optional(), status: z.enum(productStatuses).optional(), sort: z.enum(["featured", "newest", "price-asc", "price-desc"]).optional() }) } }, async ({ query }) => {
-    const { rows, total } = await listProducts(ctx.db, { ...query, color: [], size: [], fit: [], price: [] });
-    return { data: rows.map((p) => adminProduct(ctx, p)), page: pageInfo(query.page, query.limit, total) };
+  app.get("/products", { ...access, schema: { tags, summary: "All products, including drafts", querystring: z.object({ ...paging, keys: keyList, q: z.string().trim().max(100).optional(), status: z.enum(productStatuses).optional(), sort: z.enum(["featured", "newest", "price-asc", "price-desc"]).optional() }) } }, async ({ query }) => {
+    const [{ rows, total }, { lowStockLimit }] = await Promise.all([listProducts(ctx.db, { ...query, color: [], size: [], fit: [], price: [] }), getSettings(ctx.db)]);
+    return { data: rows.map((p) => adminProduct(ctx, p)), page: pageInfo(query.page, query.limit, total), lowStockLimit };
   });
   app.get("/products/:key", { ...access, schema: { tags, summary: "One product", params: byKey } }, async ({ params }) => {
     const [product] = await findProducts(ctx.db, eq(products.key, params.key));
     if (!product) throw notFound("Product");
-    return { data: { product: adminProduct(ctx, product) } };
+    // The store's own limit comes along, because people who edit products may not open the settings.
+    return { data: { product: adminProduct(ctx, product) }, lowStockLimit: (await getSettings(ctx.db)).lowStockLimit };
   });
   app.post("/products", { ...access, schema: { tags, summary: "Add a product", body: productBody } }, async (request, reply) => {
     const product = await ctx.db.transaction(async (tx) => {

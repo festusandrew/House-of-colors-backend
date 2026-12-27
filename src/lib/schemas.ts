@@ -17,6 +17,9 @@ export const colorHex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like
 /** One value or several, as in ?size=S&size=M. */
 export const list = <T extends z.ZodType>(item: T) => z.preprocess((v) => (v === undefined ? [] : Array.isArray(v) ? (v as unknown[]) : [v]), z.array(item).max(30));
 
+/** Several products at once, as in ?keys=tee,linen. */
+export const keyList = z.string().max(8100).optional().transform((v) => (v === undefined ? undefined : v.split(",").filter((key) => slug.safeParse(key).success).slice(0, 100)));
+
 export const paging = { page: z.coerce.number().int().min(1).max(10_000).default(1), limit: z.coerce.number().int().min(1).max(100).default(24) };
 export const pageInfo = (page: number, limit: number, total: number) => ({ number: page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) });
 

@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Context } from "../../context.ts";
 import { products } from "../../db/schema.ts";
 import { notFound } from "../../lib/errors.ts";
-import { list, naira, nigerianStates, pageInfo, paging, slug } from "../../lib/schemas.ts";
+import { keyList, list, naira, nigerianStates, pageInfo, paging, slug } from "../../lib/schemas.ts";
 import { getSettings } from "../settings/service.ts";
 import { listStories } from "../content/service.ts";
 import { facets, findProducts, listCollections, listProducts, publicProduct, relatedProducts } from "./service.ts";
@@ -18,7 +18,7 @@ export const catalogRoutes = (ctx: Context): FastifyPluginAsyncZod => async (app
   const open = { config: { rateLimit: false as const } };
 
   app.get("/products", { ...open, schema: { tags: ["Shop"], summary: "Products, with the shop page's filters", querystring: z.object({
-    ...paging, q: z.string().trim().max(100).optional(), category: z.string().max(80).optional(), collection: slug.optional(),
+    ...paging, keys: keyList, q: z.string().trim().max(100).optional(), category: z.string().max(80).optional(), collection: slug.optional(),
     color: list(z.string().max(80)), size: list(z.string().max(10)), fit: list(z.string().max(80)), price: list(z.enum(["under-40", "40-60", "over-60"])),
     new: z.string().optional(), best: z.string().optional(), minPrice: z.coerce.number().pipe(naira).optional(), maxPrice: z.coerce.number().pipe(naira).optional(),
     sort: z.enum(["featured", "newest", "price-asc", "price-desc"]).optional(),

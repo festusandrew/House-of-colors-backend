@@ -20,7 +20,7 @@ pnpm staff:create
 - API: http://localhost:4000/api
 - Every endpoint, with a form to try it: http://localhost:4000/docs (not available in production)
 
-It uses port 4000 because macOS keeps port 5000 for AirPlay. In the website's `.env.local`, set `NEXT_PUBLIC_API_URL=http://localhost:4000/api`.
+It uses port 4000 because macOS keeps port 5000 for AirPlay. The website looks for it there, so it needs no settings on the same computer.
 
 Settings are optional locally. To change any, copy `.env.example` to `.env`. Never commit `.env`.
 
@@ -69,9 +69,9 @@ Answers look like `{ "data": …, "page": … }`. Errors look like `{ "message":
 | Editor | Products, collections, photos, stories, subscriber list |
 | Support | Orders (not payments or refunds), customers, messages, colour requests |
 
-## Pages the website still needs
+## Website pages used in emails and payments
 
-Emails link to these addresses. The part after `#token=` goes in the matching request.
+The website has these pages. Keep their addresses, because emails and Paystack link to them. Each page sends the part after `#token=` in the matching request.
 
 | Page | Request |
 | --- | --- |

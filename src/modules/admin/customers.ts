@@ -22,10 +22,10 @@ export const adminCustomerRoutes = (ctx: Context): FastifyPluginAsyncZod => asyn
   // Spending only counts money kept: paid, and not cancelled or refunded.
   const spent = sql<number>`coalesce(sum(${orders.total}) filter (where ${orders.paymentStatus} = 'paid' and ${orders.status} <> 'Cancelled'), 0)::bigint`.mapWith(Number);
   const count = sql<number>`count(${orders.id})::int`;
-  const last = sql<string>`max(${orders.placedAt})`;
+  const last = sql`max(${orders.placedAt})`.mapWith(orders.placedAt);
   const select = (where = sql`true`) => ctx.db.select({
     id: customers.id, name: sql<string>`${customers.firstName} || ' ' || ${customers.lastName}`, email: customers.email, phone: customers.phone,
-    hasAccount: sql<boolean>`${customers.passwordHash} is not null`, orders: count, spent, first: sql<string>`min(${orders.placedAt})`, last,
+    hasAccount: sql<boolean>`${customers.passwordHash} is not null`, orders: count, spent, first: sql`min(${orders.placedAt})`.mapWith(orders.placedAt), last,
     place: sql<string | null>`(array_agg(${orders.city} || ', ' || ${orders.state} order by ${orders.placedAt} desc))[1]`,
   }).from(customers).innerJoin(orders, eq(orders.customerId, customers.id)).where(where).groupBy(customers.id);
 
@@ -41,7 +41,7 @@ export const adminCustomerRoutes = (ctx: Context): FastifyPluginAsyncZod => asyn
   app.get("/customers.csv", { ...access, schema: { tags, summary: "Download the customer list" } }, async (request, reply) => {
     await audit(ctx.db, request.staff, "exported", "customers");
     const rows = await select().orderBy(desc(last)).limit(100_000);
-    const body = "\uFEFF" + csvRow(["Name", "Email", "Phone", "Place", "Orders", "Spent", "First order", "Last order"]) + rows.map((c) => csvRow([c.name, c.email, c.phone, c.place ?? "", c.orders, c.spent, c.first, c.last])).join("");
+    const body = "\uFEFF" + csvRow(["Name", "Email", "Phone", "Place", "Orders", "Spent", "First order", "Last order"]) + rows.map((c) => csvRow([c.name, c.email, c.phone, c.place ?? "", c.orders, c.spent, c.first.toISOString(), c.last.toISOString()])).join("");
     return reply.header("Content-Type", "text/csv; charset=utf-8").header("Content-Disposition", `attachment; filename="customers-${today()}.csv"`).send(body);
   });
 

@@ -4,9 +4,16 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 import pg from "pg";
 import * as schema from "./schema.ts";
 
+/**
+ * The address to connect to. Neon's dashboard offers its pooler first, which lacks the
+ * locks and settings used here. "require" already means "verify-full" to this driver,
+ * and saying so avoids a warning.
+ */
+export const direct = (url: string) => url.trim().replace(/-pooler(\.[^/?]*neon\.tech)/, "$1").replace(/([?&]sslmode=)require\b/, "$1verify-full");
+
 export function connect(url: string, max = 10, connectionTimeoutMillis = 5_000) {
   const pool = new pg.Pool({
-    connectionString: url,
+    connectionString: direct(url),
     max,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis,

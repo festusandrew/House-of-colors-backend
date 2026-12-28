@@ -101,22 +101,31 @@ The website has these pages. Keep their addresses, because emails and Flutterwav
 5. Start `node dist/server.js`, or build the `Dockerfile`. Use `/health` and `/ready` for health checks.
 6. Put the API on the same domain as the website, such as `api.example.com` next to `www.example.com`. Browsers won't send sign-in cookies otherwise. Without your own domain, let the website pass requests on: set the same `WEBSITE_KEY` here and in the website, and follow the website's README.
 
-### On Render
+### On Render and Neon
 
-`render.yaml` sets up the backend and its database on free plans, in Frankfurt.
+`render.yaml` sets up the backend on Render's free plan, in Frankfurt. The database is on [Neon](https://neon.com), whose free plan doesn't expire.
 
-1. In Render, choose **New → Blueprint** and this repository. Enter the website's address for `SITE_URL`.
-2. Copy `WEBSITE_KEY` from the service's **Environment** page into the website's settings.
-3. The database refuses connections from outside Render (`ipAllowList` in `render.yaml`). To make the first owner, add your own address under **Networking** on the database's page, copy its **External Database URL** and run `DATABASE_URL='…' pnpm staff:create`. Then remove your address.
+1. In Neon, make a project in **AWS Europe Central 1 (Frankfurt)** and copy its connection string. It starts with `postgresql://` and contains the password.
+2. In Render, choose **New → Blueprint** and this repository. Enter the connection string for `DATABASE_URL` and the website's address for `SITE_URL`.
+3. Copy `WEBSITE_KEY` from the service's **Environment** page into the website's settings.
+4. Make the first owner from your own computer: `DATABASE_URL='…' pnpm staff:create`.
 
-The free plans are only for testing:
+To change the connection string later, such as after resetting the password in Neon, edit `DATABASE_URL` on the **Environment** page. Changing `render.yaml` doesn't.
 
-- The database is deleted after 30 days, plus 14 days to upgrade it. There are no backups.
+What the free plans leave out:
+
+- Neon can't limit which addresses may connect, so the connection string is all that protects the data. Keep it only in Render, and reset the password in Neon if it may have leaked.
+- Neon can go back 6 hours at most. Keep your own backups with `pg_dump`.
+- Neon allows 1 GB, and about 400 hours a month awake. `DB_SLEEPS` lets it rest while nobody visits. Past the limit it stops until next month.
 - The server sleeps after 15 minutes without visitors and takes about a minute to wake. Emails, refunds and cancelling unpaid orders wait until then.
-- Photos are kept in the database (`MEDIA_IN_DATABASE`), which holds 1 GB.
+- Photos are kept in the database (`MEDIA_IN_DATABASE`).
 - SMTP is blocked, so emails only go to the log (`EMAIL_TO_LOG`). `RESEND_API_KEY` works.
 
 Before taking real orders, use paid plans for both, set up email, and move photos to a bucket. Photos already in the database have to be uploaded again.
+
+### Moving to another database
+
+Set `MOVE_FROM_DATABASE_URL` to the old database and `DATABASE_URL` to a new, empty one, then start with `node dist/start.js`. It copies everything in one go, compares every table, and only then uses the new one. If anything differs, nothing is kept and the server doesn't start. The old database is never changed, but it refuses changes for the first five minutes so that nothing is left behind.
 
 ### Card payments with Flutterwave
 

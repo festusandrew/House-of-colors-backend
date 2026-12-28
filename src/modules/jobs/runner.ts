@@ -1,6 +1,6 @@
 import { and, eq, isNull, lt, lte, sql } from "drizzle-orm";
 import type { Context } from "../../context.ts";
-import { jobs, linkTokens, sessions, signInFailures, subscribers } from "../../db/schema.ts";
+import { jobs, linkTokens, orders, payments, sessions, signInFailures, subscribers } from "../../db/schema.ts";
 import { minutesFromNow } from "../../lib/dates.ts";
 import { describeError } from "../../lib/log.ts";
 import { expireUnpaidOrders } from "../orders/service.ts";
@@ -56,26 +56,55 @@ async function cleanUp(ctx: Context) {
 }
 
 /** Repeats a task until stopped. A failure is logged and never ends the loop. */
-function repeat(ctx: Context, everyMs: number, task: (keepGoing: () => boolean) => Promise<unknown>) {
+function repeat(ctx: Context, everyMs: number, task: (keepGoing: () => boolean) => Promise<unknown>, ready: (keepGoing: () => boolean) => Promise<void>) {
   let running = true;
   let wake = () => {};
   const loop = (async () => {
     while (running) {
-      await task(() => running).catch((error: unknown) => ctx.log.error({ err: error }, "Background work hit a problem"));
+      await ready(() => running);
+      if (running) await task(() => running).catch((error: unknown) => ctx.log.error({ err: error }, "Background work hit a problem"));
       if (running) await new Promise<void>((resolve) => { wake = resolve; setTimeout(resolve, everyMs); });
     }
   })();
   return async () => { running = false; wake(); await loop; };
 }
 
+/** How long until something needs doing without anyone asking. */
+async function untilNextDue(ctx: Context) {
+  const { rows: [next] } = await ctx.db.execute<{ ms: number }>(sql`select extract(epoch from least(
+    (select min(${jobs.runAt}) from ${jobs} where ${jobs.failedAt} is null),
+    (select min(${orders.paymentDueAt}) from ${orders} where ${orders.paymentStatus} = 'pending' and ${orders.status} <> 'Cancelled'),
+    (select now() + interval '1 hour' where exists (select 1 from ${payments} where ${payments.status} = 'refunding')),
+    now() + interval '6 hours'
+  ) - now())::float8 * 1000 as ms`);
+  return next!.ms;
+}
+
+/**
+ * For databases that stop, and stop costing, when nothing asks them anything. While nobody
+ * uses the server, this holds the background work until the next thing is due. New jobs only
+ * come from requests to this server, so none are missed.
+ */
+function restWhenQuiet(ctx: Context, lastUsed: () => number, quietAfterMs: number) {
+  let resting: Promise<void> | undefined;
+  const quiet = () => Date.now() - lastUsed() > quietAfterMs;
+  const rest = async (keepGoing: () => boolean) => {
+    // If this fails, the work goes ahead and reports the problem.
+    const dueAt = Date.now() + await untilNextDue(ctx).catch(() => 0);
+    while (keepGoing() && quiet() && Date.now() < dueAt) await new Promise((resolve) => setTimeout(resolve, Math.min(1_000, Math.max(0, dueAt - Date.now()))));
+  };
+  return async (keepGoing: () => boolean) => { if (quiet()) await (resting ??= rest(keepGoing).finally(() => { resting = undefined; })); };
+}
+
 /** Starts the background work and returns a function that stops it cleanly. */
-export function startJobs(ctx: Context) {
+export function startJobs(ctx: Context, quiet?: { lastUsed: () => number; afterMs?: number }) {
+  const ready = quiet ? restWhenQuiet(ctx, quiet.lastUsed, quiet.afterMs ?? 2 * 60_000) : async () => {};
   // Separate loops, so a slow payment provider cannot hold up emails.
   const stops = [
-    repeat(ctx, 2_000, (keepGoing) => runDueJobs(ctx, keepGoing)),
-    repeat(ctx, 60_000, () => expireUnpaidOrders(ctx)),
-    repeat(ctx, 10 * 60_000, () => followUpRefunds(ctx)),
-    repeat(ctx, 60 * 60_000, () => cleanUp(ctx)),
+    repeat(ctx, 2_000, (keepGoing) => runDueJobs(ctx, keepGoing), ready),
+    repeat(ctx, 60_000, () => expireUnpaidOrders(ctx), ready),
+    repeat(ctx, 10 * 60_000, () => followUpRefunds(ctx), ready),
+    repeat(ctx, 60 * 60_000, () => cleanUp(ctx), ready),
   ];
   return async () => { await Promise.all(stops.map((stop) => stop())); };
 }

@@ -1,6 +1,7 @@
 # Sets up the backend and its database on Render: New > Blueprint, then choose this repository.
 # These are free plans, for testing. README.md says what to change before taking real orders.
 databases:
+  # Being replaced by Neon (see DATABASE_URL). Only read once more, to move its data.
   - name: house-of-colors-db
     plan: free
     region: frankfurt
@@ -17,9 +18,16 @@ services:
     branch: main
     # The free plan has no step before a release, so this also updates the database.
     dockerCommand: node dist/start.js
-    healthCheckPath: /ready
+    # Not /ready, which would keep the database awake all day.
+    healthCheckPath: /health
     envVars:
+      # The connection string from Neon, a Postgres host whose free plan doesn't expire.
       - key: DATABASE_URL
+        sync: false
+      # Neon's free plan counts the hours the database is awake.
+      - key: DB_SLEEPS
+        value: "true"
+      - key: MOVE_FROM_DATABASE_URL
         fromDatabase:
           name: house-of-colors-db
           property: connectionString

@@ -2,10 +2,11 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { direct } from "./client.ts";
 
 /** Applies new files in drizzle/. Safe to run from several servers at once. */
 export async function runMigrations(url: string) {
-  const client = new pg.Client({ connectionString: url });
+  const client = new pg.Client({ connectionString: direct(url) });
   await client.connect();
   try {
     await client.query("select pg_advisory_lock(4815162342)");

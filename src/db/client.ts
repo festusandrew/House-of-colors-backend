@@ -4,12 +4,12 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 import pg from "pg";
 import * as schema from "./schema.ts";
 
-export function connect(url: string, max = 10) {
+export function connect(url: string, max = 10, connectionTimeoutMillis = 5_000) {
   const pool = new pg.Pool({
     connectionString: url,
     max,
     idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
+    connectionTimeoutMillis,
     // One stuck query must not hold a connection for ever.
     statement_timeout: 15_000,
     idle_in_transaction_session_timeout: 30_000,

@@ -23,7 +23,8 @@ const ask = async (question: string, check: { safeParse(value: string): { succes
   }
 };
 
-const { db, pool } = connect(url, 1);
+// Reaching an online database from home can take a while.
+const { db, pool } = connect(url, 1, 30_000);
 try {
   await pool.query("select 1").catch(() => { throw new Error("Can't reach the database. Start `pnpm dev` first, or set DATABASE_URL."); });
   const name = await ask("Name: ", text("Enter a name.", 120));

@@ -4,3 +4,6 @@ onlyBuiltDependencies:
   - "@embedded-postgres/darwin-x64"
   - "@embedded-postgres/linux-arm64"
   - "@embedded-postgres/linux-x64"
+# drizzle-kit's old esbuild has a known weakness. Remove this once drizzle-kit no longer brings it in.
+overrides:
+  "@esbuild-kit/core-utils>esbuild": ^0.25.0

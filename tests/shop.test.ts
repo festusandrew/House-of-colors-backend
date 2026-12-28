@@ -51,7 +51,7 @@ describe("products", () => {
     expect((await user.get("/stories")).json().data.map((s: any) => s.slug)).toEqual(["an-eye-for-color", "made-to-mix", "good-on-repeat"]);
     expect((await user.get("/stories/made-to-mix")).json().data.story.sections).toHaveLength(3);
     const settings = (await user.get("/settings")).json().data;
-    expect(settings).toMatchObject({ returnsWindowDays: 14, payments: ["transfer"], delivery: { express: { lagos: { fee: 6500 } } } });
+    expect(settings).toMatchObject({ returnsWindowDays: 14, payments: ["transfer"], delivery: { express: { abuja: { fee: 6500 } } } });
     expect(settings).not.toHaveProperty("bankDetails");
   });
 });

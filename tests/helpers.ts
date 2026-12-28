@@ -154,7 +154,7 @@ export async function startStore(options: { payments?: boolean; websiteKey?: str
 export type Store = Awaited<ReturnType<typeof startStore>>;
 
 export const bag = (lines: [key: string, size: string, quantity: number][], extra: object = {}) => ({
-  lines: lines.map(([key, size, quantity]) => ({ key, size, quantity })), state: "Lagos", delivery: "standard", ...extra,
+  lines: lines.map(([key, size, quantity]) => ({ key, size, quantity })), state: "FCT Abuja", delivery: "standard", ...extra,
 });
 
 /** Prices a bag, then orders it at that price, as the website would. */
@@ -164,6 +164,6 @@ export async function order(user: Browser, lines: [string, string, number][], ex
   const quote = (await user.post("/checkout/quote", { ...body, email })).json().data;
   return user.post("/orders", {
     payment: "transfer", ...body, expectedTotal: quote.total, idempotencyKey: randomUUID(),
-    customer: { firstName: "Ada", lastName: "Obi", email, phone: "0801 234 5678" }, address: { line1: "1 Marina", city: "Lagos" }, ...rest,
+    customer: { firstName: "Ada", lastName: "Obi", email, phone: "0801 234 5678" }, address: { line1: "1 Aminu Kano Crescent", city: "Abuja" }, ...rest,
   });
 }

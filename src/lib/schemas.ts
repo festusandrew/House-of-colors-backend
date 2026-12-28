@@ -23,6 +23,9 @@ export const keyList = z.string().max(8100).optional().transform((v) => (v === u
 export const paging = { page: z.coerce.number().int().min(1).max(10_000).default(1), limit: z.coerce.number().int().min(1).max(100).default(24) };
 export const pageInfo = (page: number, limit: number, total: number) => ({ number: page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) });
 
+/** Where the store is, as it is written in the list of states. */
+export const HOME_STATE = "FCT Abuja";
+/** Every state, and the capital. The store delivers to all of them. */
 export const nigerianStates = [
   "Abia", "Adamawa", "Akwa Ibom", "Anambra", "Bauchi", "Bayelsa", "Benue", "Borno", "Cross River", "Delta",
   "Ebonyi", "Edo", "Ekiti", "Enugu", "FCT Abuja", "Gombe", "Imo", "Jigawa", "Kaduna", "Kano", "Katsina", "Kebbi",

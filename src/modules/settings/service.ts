@@ -1,5 +1,6 @@
 import type { Executor, Tx } from "../../db/client.ts";
 import { settings, type Settings } from "../../db/schema.ts";
+import { HOME_STATE } from "../../lib/schemas.ts";
 
 /** Used until someone saves the settings page. The same placeholders the website started with. */
 export const defaultSettings: Settings = {
@@ -9,8 +10,8 @@ export const defaultSettings: Settings = {
   lowStockLimit: 5,
   bankDetails: null,
   delivery: {
-    standard: { label: "Standard", lagos: { fee: 3500, time: "2–3 working days" }, nationwide: { fee: 6000, time: "4–6 working days" } },
-    express: { label: "Express", lagos: { fee: 6500, time: "Next working day" }, nationwide: { fee: 11000, time: "2–3 working days" } },
+    standard: { label: "Standard", abuja: { fee: 3500, time: "2–3 working days" }, nationwide: { fee: 6000, time: "4–6 working days" } },
+    express: { label: "Express", abuja: { fee: 6500, time: "Next working day" }, nationwide: { fee: 11000, time: "2–3 working days" } },
   },
 };
 
@@ -28,7 +29,8 @@ export async function changeSettings(tx: Tx, changes: Partial<Settings>) {
   return value;
 }
 
+/** Abuja has its own rate, because orders are sent from there. Every other state pays the nationwide one. */
 export function deliveryQuote(config: Settings, method: "standard" | "express", state: string) {
   const option = config.delivery[method];
-  return { method, label: option.label, ...(state === "Lagos" ? option.lagos : option.nationwide) };
+  return { method, label: option.label, ...(state === HOME_STATE ? option.abuja : option.nationwide) };
 }

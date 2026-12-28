@@ -166,7 +166,7 @@ describe("orders, customers and reports", () => {
     expect(csv).toContain(`"'=cmd() X"`);
     expect(csv.trim().split("\r\n")).toHaveLength(1 + (await owner.get("/admin/orders")).json().page.total);
     const customers = (await owner.get("/admin/customers?q=flow")).json();
-    expect(customers).toMatchObject({ page: { total: 1 }, data: [{ email: "flow@example.com", orders: 1, place: "Lagos, Lagos" }] });
+    expect(customers).toMatchObject({ page: { total: 1 }, data: [{ email: "flow@example.com", orders: 1, place: "Abuja, FCT Abuja" }] });
     expect((await owner.get(`/admin/customers/${customers.data[0].id}`)).json().data.customer.orders).toHaveLength(1);
     expect((await owner.get("/admin/customers.csv")).body).toContain("flow@example.com");
     expect((await owner.get("/admin/search?q=flow")).json().data.customers).toHaveLength(1);

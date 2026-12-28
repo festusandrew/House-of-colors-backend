@@ -17,6 +17,9 @@ export const fits = ["Boxy", "Relaxed", "Tailored", "Fitted"] as const;
 export const productStatuses = ["Live", "Draft", "Archived"] as const;
 export const orderStatuses = ["Received", "Packed", "On its way", "Delivered", "Cancelled"] as const;
 export const paymentStatuses = ["pending", "paid", "refunding", "refunded"] as const;
+export const bannerPlacements = ["bar", "home", "shop"] as const;
+export const bannerLayouts = ["words", "picture"] as const;
+export const bannerTones = ["ink", "vermilion", "cobalt", "sand"] as const;
 export const staffRoles = ["owner", "manager", "editor", "support"] as const;
 
 export const productStatus = pgEnum("product_status", productStatuses);
@@ -96,7 +99,7 @@ export const discounts = pgTable("discounts", {
   usageLimit: integer("usage_limit").notNull().default(0),
   uses: integer().notNull().default(0),
   oncePerCustomer: boolean("once_per_customer").notNull().default(false),
-  /** Whole days in Lagos. The end date is included. */
+  /** Whole days in Nigeria. The end date is included. */
   starts: date().notNull(),
   ends: date(),
   paused: boolean().notNull().default(false),
@@ -105,6 +108,28 @@ export const discounts = pgTable("discounts", {
   uniqueIndex("discounts_name").on(t.kind, sql`upper(${t.name})`),
   check("percent_range", sql`${t.type} <> 'percent' or ${t.value} between 1 and 100`),
 ]);
+
+/** Adverts around the shop. One that shows off a discount disappears when the discount stops working. */
+export const banners = pgTable("banners", {
+  id: id(),
+  /** "bar" is the strip above every page. */
+  placement: text({ enum: bannerPlacements }).notNull(),
+  /** "words" is text beside an optional photo. "picture" is finished artwork, shown whole. */
+  layout: text({ enum: bannerLayouts }).notNull(),
+  tone: text({ enum: bannerTones }).notNull(),
+  title: text().notNull(),
+  text: text().notNull().default(""),
+  button: text().notNull().default(""),
+  /** A page of the shop, such as /shop, or a full https address. */
+  link: text().notNull().default(""),
+  image: text(),
+  discountId: uuid("discount_id").references(() => discounts.id, { onDelete: "restrict" }),
+  /** Whole days in Nigeria. The end date is included. */
+  starts: date().notNull(),
+  ends: date(),
+  paused: boolean().notNull().default(false),
+  createdAt: created(),
+}, (t) => [index("banners_discount").on(t.discountId)]);
 
 // ---- People --------------------------------------------------------------------
 
@@ -325,7 +350,7 @@ export const colorRequests = pgTable("color_requests", {
   index("color_requests_created").on(t.createdAt),
 ]);
 
-export type DeliveryOption = { label: string; lagos: { fee: number; time: string }; nationwide: { fee: number; time: string } };
+export type DeliveryOption = { label: string; abuja: { fee: number; time: string }; nationwide: { fee: number; time: string } };
 export type Settings = {
   supportEmail: string | null;
   returnsWindowDays: number;

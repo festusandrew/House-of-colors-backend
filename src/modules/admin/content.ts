@@ -23,7 +23,7 @@ const storyBody = z.object({
   productKeys: z.array(slug).max(24).default([]), published: z.boolean().default(false),
 });
 const place = z.object({ fee: naira, time: text("Enter a delivery time.", 60) });
-const option = z.object({ label: text("Enter a name.", 40), lagos: place, nationwide: place });
+const option = z.object({ label: text("Enter a name.", 40), abuja: place, nationwide: place });
 const settingsBody = z.object({
   supportEmail: email.nullable(), returnsWindowDays: z.number().int().min(0).max(365), maxQuantityPerLine: z.number().int().min(1).max(100),
   lowStockLimit: z.number().int().min(0).max(10_000), bankDetails: z.string().trim().max(500).nullable(), delivery: z.object({ standard: option, express: option }),

@@ -25,7 +25,7 @@ describe("placing an order", () => {
     expect(payment).toMatchObject({ kind: "bank-transfer", details: null });
     expect(await store.stock("tee", "M")).toBe(3);
   });
-  it("charges nationwide delivery outside Lagos", async () => expect((await user.post("/checkout/quote", bag([["tee", "S", 1]], { state: "Kano", delivery: "express" }))).json().data.delivery.fee).toBe(11000));
+  it("charges nationwide delivery outside Abuja", async () => expect((await user.post("/checkout/quote", bag([["tee", "S", 1]], { state: "Kano", delivery: "express" }))).json().data.delivery.fee).toBe(11000));
 
   it("refuses a total the shopper did not see", async () => {
     const response = await order(user, [["tee", "S", 1]], { expectedTotal: 1 });
@@ -35,7 +35,7 @@ describe("placing an order", () => {
   it("makes one order when the same request is sent several times at once", async () => {
     await store.setStock("midi", "S", 10);
     const { price } = await priceOf("midi");
-    const body = { ...bag([["midi", "S", 1]]), payment: "transfer", expectedTotal: price + 3500, idempotencyKey: randomUUID(), customer: { firstName: "A", lastName: "B", email: "twice@example.com", phone: "08012345678" }, address: { line1: "1 St", city: "Lagos" } };
+    const body = { ...bag([["midi", "S", 1]]), payment: "transfer", expectedTotal: price + 3500, idempotencyKey: randomUUID(), customer: { firstName: "A", lastName: "B", email: "twice@example.com", phone: "08012345678" }, address: { line1: "1 St", city: "Abuja" } };
     const responses = await Promise.all(Array.from({ length: 5 }, () => user.post("/orders", body)));
     expect(new Set(responses.map((r) => r.json().data?.order.id)).size).toBe(1);
     expect(await store.stock("midi", "S")).toBe(9);
@@ -57,7 +57,7 @@ describe("placing an order", () => {
     for (let round = 0; round < 5; round++) {
       await store.setStock("midi", "L", 1);
       const buyer = store.browser();
-      const body = { ...bag([["midi", "L", 1]]), payment: "transfer", expectedTotal: price + 3500, idempotencyKey: randomUUID(), customer: { firstName: "A", lastName: "B", email: "last@example.com", phone: "08012345678" }, address: { line1: "1 St", city: "Lagos" } };
+      const body = { ...bag([["midi", "L", 1]]), payment: "transfer", expectedTotal: price + 3500, idempotencyKey: randomUUID(), customer: { firstName: "A", lastName: "B", email: "last@example.com", phone: "08012345678" }, address: { line1: "1 St", city: "Abuja" } };
       const results = await Promise.all([1, 2, 3].map(() => buyer.post("/orders", body)));
       expect(results.map((r) => r.statusCode)).toEqual([201, 201, 201]);
       expect(new Set(results.map((r) => r.json().data.order.id)).size).toBe(1);
@@ -150,7 +150,7 @@ describe("discounts", () => {
   });
   it("confirms an order that costs nothing without asking for payment", async () => {
     const free = (await discount({ value: 100 })).json().data.name;
-    await admin.patch("/admin/settings", { delivery: { standard: { label: "Standard", lagos: { fee: 0, time: "Soon" }, nationwide: { fee: 0, time: "Soon" } }, express: { label: "Express", lagos: { fee: 0, time: "Soon" }, nationwide: { fee: 0, time: "Soon" } } } });
+    await admin.patch("/admin/settings", { delivery: { standard: { label: "Standard", abuja: { fee: 0, time: "Soon" }, nationwide: { fee: 0, time: "Soon" } }, express: { label: "Express", abuja: { fee: 0, time: "Soon" }, nationwide: { fee: 0, time: "Soon" } } } });
     const { order: placed, payment } = (await order(user, [["tee", "S", 1]], { code: free })).json().data;
     expect(placed).toMatchObject({ total: 0, paymentStatus: "paid" });
     expect(payment).toBeNull();

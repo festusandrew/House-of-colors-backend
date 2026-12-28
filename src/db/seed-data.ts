@@ -192,7 +192,7 @@ export const stories = [
       {
         heading: "Start with the light",
         body: [
-          "Afternoon light in Lagos does half the work. It warms concrete, deepens blue and turns orange into something close to fire. Our palette starts there, with colours chosen for how they look outdoors at four o’clock.",
+          "Afternoon light in Abuja does half the work. It warms concrete, deepens blue and turns orange into something close to fire. Our palette starts there, with colours chosen for how they look outdoors at four o’clock.",
           "Burnt orange came first. It holds its own against grey architecture and sits easily beside white, sand and denim."
         ]
       },

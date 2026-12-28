@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { Executor } from "../../db/client.ts";
-import { collections, customers, discounts, orders, products } from "../../db/schema.ts";
+import { banners, collections, customers, discounts, orders, products } from "../../db/schema.ts";
 import { today } from "../../lib/dates.ts";
 import { conflict, invalid, notFound } from "../../lib/errors.ts";
 
@@ -67,6 +67,8 @@ export async function deleteDiscount(tx: Executor, id: string) {
   if (!row) throw notFound("Discount");
   // Deleting a used code would erase who has used it, so a "once per customer" code could be made again and reused.
   if (row.uses > 0) throw conflict(`${row.name} has been used in ${row.uses} ${row.uses === 1 ? "order" : "orders"}, so it can’t be deleted. Pause it or give it an end date instead.`);
+  const [shown] = await tx.select({ title: banners.title }).from(banners).where(eq(banners.discountId, id)).limit(1);
+  if (shown) throw conflict(`The banner “${shown.title}” shows this discount. Change or delete the banner first.`);
   await tx.delete(discounts).where(eq(discounts.id, id));
   return row;
 }

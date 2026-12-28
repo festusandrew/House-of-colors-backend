@@ -5,6 +5,7 @@ import type { Context } from "../../context.ts";
 import { products } from "../../db/schema.ts";
 import { notFound } from "../../lib/errors.ts";
 import { keyList, list, naira, nigerianStates, pageInfo, paging, slug } from "../../lib/schemas.ts";
+import { activeBanners } from "../banners/service.ts";
 import { getSettings } from "../settings/service.ts";
 import { listStories } from "../content/service.ts";
 import { facets, findProducts, listCollections, listProducts, publicProduct, relatedProducts } from "./service.ts";
@@ -50,6 +51,8 @@ export const catalogRoutes = (ctx: Context): FastifyPluginAsyncZod => async (app
     if (!story) throw notFound("Story");
     return { data: { story } };
   });
+
+  app.get("/banners", { ...open, schema: { tags: ["Shop"], summary: "Banners to show today, newest first" } }, async () => ({ data: await activeBanners(ctx) }));
 
   app.get("/settings", { ...open, schema: { tags: ["Shop"], summary: "Delivery, returns, support and ways to pay" } }, async () => {
     const { supportEmail, returnsWindowDays, maxQuantityPerLine, delivery } = await getSettings(ctx.db);

@@ -40,6 +40,7 @@ One app, split into modules that can be moved out later if one needs to grow by 
 | --- | --- |
 | `src/modules/catalog` | Products, collections, search, filters, current prices |
 | `src/modules/discounts` | Codes and sales. `pricing.ts` holds all the arithmetic |
+| `src/modules/banners` | Adverts for the home page, shop page and the strip above every page |
 | `src/modules/orders` | Quotes, checkout, stock, statuses, tracking |
 | `src/modules/payments` | Flutterwave, webhooks, refunds. Switch provider by writing another `PaymentProvider` |
 | `src/modules/accounts` | Customer accounts and favourites |
@@ -56,7 +57,9 @@ Answers look like `{ "data": …, "page": … }`. Errors look like `{ "message":
 - **The server sets every price.** The website sends the total the shopper saw, and the order is refused if it differs.
 - **Stock can be unset.** A size with no stock number can always be bought. The starting catalogue has none set.
 - **An order must be paid before it can be packed.** Unpaid online orders are cancelled after 60 minutes and their stock goes back on sale.
-- **Discount days are Lagos days**, and the end date is included.
+- **Discount and banner days are Nigerian days**, and the end date is included.
+- **Abuja has its own delivery rate.** Every other state pays the nationwide one. `HOME_STATE` in `src/lib/schemas.ts` is where orders are sent from.
+- **A banner linked to a discount hides itself** while that discount is paused, ended or used up.
 - **A sale and a code can both apply.** The lowest sale price is used first, then the code.
 - **Sales figures** count paid orders, without delivery fees, cancelled or refunded orders.
 

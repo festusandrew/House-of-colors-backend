@@ -3,6 +3,7 @@ import type { Context } from "../../context.ts";
 import { AppError } from "../../lib/errors.ts";
 import { can } from "../../lib/permissions.ts";
 import { currentStaff, type StaffMember } from "../../lib/sessions.ts";
+import { adminBannerRoutes } from "./banners.ts";
 import { adminCatalogRoutes } from "./catalog.ts";
 import { adminContentRoutes } from "./content.ts";
 import { adminCustomerRoutes } from "./customers.ts";
@@ -29,5 +30,5 @@ export const adminRoutes = (ctx: Context): FastifyPluginAsyncZod => async (app) 
     request.staff = staff;
   });
 
-  for (const routes of [staffRoutes, reportRoutes, adminOrderRoutes, adminCustomerRoutes, adminCatalogRoutes, adminContentRoutes]) await app.register(routes(ctx));
+  for (const routes of [staffRoutes, reportRoutes, adminOrderRoutes, adminCustomerRoutes, adminCatalogRoutes, adminBannerRoutes, adminContentRoutes]) await app.register(routes(ctx));
 };

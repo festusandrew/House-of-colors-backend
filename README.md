@@ -72,6 +72,14 @@ Answers look like `{ "data": …, "page": … }`. Errors look like `{ "message":
 | Editor | Products, collections, photos, stories, subscriber list |
 | Support | Orders (not payments or refunds), customers, messages, colour requests |
 
+### Security
+
+- **Staff sign in with two steps**: a password, then a code from an authenticator app. They set the app up at their first sign-in and get ten recovery codes. Until the code is given, no admin route answers.
+- Someone who loses their phone uses a recovery code, or an owner resets them in Admin → Staff. For an only owner who has lost both, run `DATABASE_URL='…' pnpm staff:reset-two-step you@example.com`.
+- `SECRETS_KEY` encrypts what the codes are made from. Keep it the same, and copy it if you change host. Otherwise everyone has to be reset with the command above.
+- Values always reach the database separately from the SQL. `tests/injection.test.ts` sends hostile text to every documented address, and new routes are included by themselves.
+- GitHub runs the tests on every change, and fails if a package in use has a serious known weakness.
+
 ## Website pages used in emails and payments
 
 The website has these pages. Keep their addresses, because emails and Flutterwave link to them. Each page sends the part after `#token=` in the matching request.
@@ -99,7 +107,7 @@ The website has these pages. Keep their addresses, because emails and Flutterwav
 
 1. In Render, choose **New → Blueprint** and this repository. Enter the website's address for `SITE_URL`.
 2. Copy `WEBSITE_KEY` from the service's **Environment** page into the website's settings.
-3. Copy the database's **External Database URL**, then make the first owner from your own computer: `DATABASE_URL='…' pnpm staff:create`.
+3. The database refuses connections from outside Render (`ipAllowList` in `render.yaml`). To make the first owner, add your own address under **Networking** on the database's page, copy its **External Database URL** and run `DATABASE_URL='…' pnpm staff:create`. Then remove your address.
 
 The free plans are only for testing:
 

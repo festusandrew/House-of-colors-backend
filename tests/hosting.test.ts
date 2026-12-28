@@ -57,8 +57,9 @@ describe("sending email over the web", () => {
     server.close();
   });
   it("is required in production, except on a test site that takes no real money", () => {
-    const live = { NODE_ENV: "production", DATABASE_URL: "postgres://x", SITE_URL: "https://a.com", PUBLIC_API_URL: "https://api.a.com", FLUTTERWAVE_SECRET_HASH: "0123456789abcdef" };
+    const live = { NODE_ENV: "production", DATABASE_URL: "postgres://x", SITE_URL: "https://a.com", PUBLIC_API_URL: "https://api.a.com", SECRETS_KEY: "x".repeat(32), FLUTTERWAVE_SECRET_HASH: "0123456789abcdef" };
     expect(() => loadConfig(live)).toThrow(/RESEND_API_KEY/);
+    expect(() => loadConfig({ ...live, RESEND_API_KEY: "re_x", SECRETS_KEY: "" })).toThrow(/SECRETS_KEY is required/);
     expect(loadConfig({ ...live, RESEND_API_KEY: "re_x" }).RESEND_API_KEY).toBe("re_x");
     expect(loadConfig({ ...live, EMAIL_TO_LOG: "true", FLUTTERWAVE_SECRET_KEY: "FLWSECK_TEST-x" }).EMAIL_TO_LOG).toBe(true);
     expect(() => loadConfig({ ...live, EMAIL_TO_LOG: "true", FLUTTERWAVE_SECRET_KEY: "FLWSECK-x" })).toThrow(/only for test sites/);

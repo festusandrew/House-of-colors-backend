@@ -5,6 +5,8 @@ databases:
     plan: free
     region: frankfurt
     postgresMajorVersion: "17"
+    # Nothing outside Render can connect. The backend uses the private address, which this does not affect.
+    ipAllowList: []
 
 services:
   - type: web
@@ -26,6 +28,9 @@ services:
         sync: false
       # Copy this into the website's settings.
       - key: WEBSITE_KEY
+        generateValue: true
+      # Encrypts the secrets behind staff sign-in codes. Never change it.
+      - key: SECRETS_KEY
         generateValue: true
       - key: MEDIA_IN_DATABASE
         value: "true"

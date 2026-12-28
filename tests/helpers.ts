@@ -16,6 +16,7 @@ import { products, staff, variants } from "../src/db/schema.ts";
 import { hashPassword } from "../src/lib/crypto.ts";
 import type { Email } from "../src/lib/mailer.ts";
 import type { Role } from "../src/lib/permissions.ts";
+import { codeAt } from "../src/lib/two-step.ts";
 import { runDueJobs } from "../src/modules/jobs/runner.ts";
 import { createFlutterwave } from "../src/modules/payments/flutterwave.ts";
 
@@ -40,6 +41,19 @@ export function browser(app: Awaited<ReturnType<typeof buildApp>>) {
   };
 }
 export type Browser = ReturnType<typeof browser>;
+
+/** The code an authenticator app would show, now or some 30 second steps later. */
+export const appCode = (secret: string, later = 0) => {
+  const bits = [...secret].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  return codeAt(Buffer.from(bits.match(/.{8}/g)!.map((byte) => parseInt(byte, 2))), Math.floor(Date.now() / 30_000) + later);
+};
+/** Adds an authenticator app for someone who has given their password, which finishes signing them in. */
+export async function setUpApp(user: Browser) {
+  const { secret } = (await user.post("/admin/two-step/setup")).json().data as { secret: string };
+  const response = await user.post("/admin/two-step/enable", { code: appCode(secret) });
+  if (response.statusCode !== 200) throw new Error(response.body);
+  return { secret, recoveryCodes: response.json().data.recoveryCodes as string[] };
+}
 
 type Charge = { id: number; tx_ref: string; flw_ref: string; amount: number; currency: string; status: string };
 type FakeRefund = { id: number; transaction: number; flw_ref: string; amount_refunded: number; status: string; comment: string | null; meta: string; created_at: string };
@@ -129,7 +143,7 @@ export async function startStore(options: { payments?: boolean; websiteKey?: str
       const user = browser(app);
       const response = await user.post("/admin/sign-in", { email, password: PASSWORD });
       if (response.statusCode !== 200) throw new Error(response.body);
-      return Object.assign(user, { email });
+      return Object.assign(user, { email, ...(await setUpApp(user)) });
     },
     async setStock(key: string, size: string, stock: number | null) {
       await ctx.db.update(variants).set({ stock }).where(eq(variants.id, (await store.variant(key, size)).id));

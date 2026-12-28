@@ -26,6 +26,8 @@ declare module "fastify" {
   interface FastifyContextConfig {
     /** What a staff member needs to use an admin route. "any" is any signed-in staff, "none" is public. */
     permission?: Permission | "any" | "none";
+    /** For staff who have given their password but not yet a code. Every other admin route refuses them. */
+    beforeSecondStep?: boolean;
     /** Skips the check that a request comes from our own website. Only for signed webhooks. */
     fromAnywhere?: boolean;
   }

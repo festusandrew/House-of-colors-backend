@@ -15,6 +15,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node dist/db/migrate.js",
     "staff:create": "node --env-file-if-exists=.env src/create-staff.ts",
+    "staff:reset-two-step": "node --env-file-if-exists=.env src/reset-two-step.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

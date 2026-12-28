@@ -152,6 +152,13 @@ export const staff = pgTable("staff", {
   name: text().notNull(),
   role: staffRole().notNull(),
   passwordHash: text("password_hash"),
+  /** Two-step sign-in. Secrets are encrypted, see lib/two-step.ts. Null until it is set up. */
+  totpSecret: bytes("totp_secret"),
+  /** A new authenticator app, until its first code shows that it works. */
+  totpPending: bytes("totp_pending"),
+  /** The last code used, so none works twice. */
+  totpLastStep: integer("totp_last_step"),
+  recoveryCodes: text("recovery_codes").array().notNull().default(sql`'{}'`),
   disabledAt: at("disabled_at"),
   createdAt: created(),
 });
@@ -161,6 +168,8 @@ export const sessions = pgTable("sessions", {
   tokenHash: bytes("token_hash").primaryKey(),
   customerId: uuid("customer_id").references(() => customers.id, { onDelete: "cascade" }),
   staffId: uuid("staff_id").references(() => staff.id, { onDelete: "cascade" }),
+  /** For staff: false until they have also given a code. A session that is only half signed in opens nothing. */
+  secondStep: boolean("second_step").notNull().default(false),
   createdAt: created(),
   expiresAt: at("expires_at").notNull(),
 }, (t) => [

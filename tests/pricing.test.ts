@@ -55,7 +55,7 @@ describe("Flutterwave", () => {
 });
 
 describe("configuration", () => {
-  const live = { NODE_ENV: "production", DATABASE_URL: "postgres://x", SITE_URL: "https://a.com", PUBLIC_API_URL: "https://api.a.com", SMTP_URL: "smtps://x" };
+  const live = { NODE_ENV: "production", DATABASE_URL: "postgres://x", SITE_URL: "https://a.com", PUBLIC_API_URL: "https://api.a.com", SMTP_URL: "smtps://x", SECRETS_KEY: "x".repeat(32) };
   it("accepts a complete production setup", () => expect(loadConfig(live).PORT).toBe(4000));
   it("explains what is missing", () => {
     expect(() => loadConfig({})).toThrow(/DATABASE_URL is required/);

@@ -19,10 +19,14 @@ const kinds = {
 
 const cookieOptions = (ctx: Context, kind: Kind) => ({ path: kinds[kind].path, httpOnly: true, sameSite: "lax" as const, secure: ctx.config.PUBLIC_API_URL.startsWith("https://") });
 
-export async function signIn(ctx: Context, reply: FastifyReply, kind: Kind, id: string) {
+/** Staff who have only given their password get a few minutes to give a code. */
+const HALF_WAY_MINUTES = 15;
+
+export async function signIn(ctx: Context, reply: FastifyReply, kind: Kind, id: string, secondStep = false) {
   const token = newToken();
-  const { cookie, minutes } = kinds[kind];
-  await ctx.db.insert(sessions).values({ tokenHash: hashToken(token), expiresAt: minutesFromNow(minutes), ...(kind === "staff" ? { staffId: id } : { customerId: id }) });
+  const { cookie } = kinds[kind];
+  const minutes = kind === "staff" && !secondStep ? HALF_WAY_MINUTES : kinds[kind].minutes;
+  await ctx.db.insert(sessions).values({ tokenHash: hashToken(token), expiresAt: minutesFromNow(minutes), secondStep, ...(kind === "staff" ? { staffId: id } : { customerId: id }) });
   reply.setCookie(cookie, token, { ...cookieOptions(ctx, kind), maxAge: minutes * 60 });
 }
 
@@ -52,12 +56,13 @@ export async function needCustomer(ctx: Context, request: FastifyRequest) {
   return customer;
 }
 
-export async function currentStaff(ctx: Context, request: FastifyRequest): Promise<StaffMember | null> {
+/** `secondStep` is false for someone who has only given their password. They may do nothing but give a code. */
+export async function currentStaff(ctx: Context, request: FastifyRequest): Promise<{ staff: StaffMember; secondStep: boolean } | null> {
   const token = request.cookies[kinds.staff.cookie];
   if (!token) return null;
-  const [row] = await ctx.db.select({ staff }).from(sessions).innerJoin(staff, eq(staff.id, sessions.staffId))
+  const [row] = await ctx.db.select({ staff, secondStep: sessions.secondStep }).from(sessions).innerJoin(staff, eq(staff.id, sessions.staffId))
     .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date()), isNull(staff.disabledAt)));
-  return row?.staff ?? null;
+  return row ?? null;
 }
 
 /**

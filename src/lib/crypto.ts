@@ -1,5 +1,5 @@
 import { hash, verify } from "@node-rs/argon2";
-import { createHash, randomBytes, randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
 // Argon2id at the settings OWASP recommends.
 const options = { memoryCost: 19_456, timeCost: 2, parallelism: 1 };
@@ -22,3 +22,6 @@ export function newOrderNumber() {
   const letters = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
   return `HOC-${Array.from({ length: 8 }, () => letters[randomInt(letters.length)]).join("")}`;
 }
+
+/** Compares two secrets without giving away, by how long it takes, how much of a guess was right. */
+export const sameText = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());

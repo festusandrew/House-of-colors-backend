@@ -100,7 +100,7 @@ async function fakeFlutterwave() {
   return { state, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => new Promise((done) => server.close(done)) };
 }
 
-export async function startStore(options: { payments?: boolean } = {}) {
+export async function startStore(options: { payments?: boolean; websiteKey?: string } = {}) {
   const admin = new pg.Client(inject("postgres"));
   await admin.connect();
   const name = `t_${randomUUID().replaceAll("-", "")}`;
@@ -110,7 +110,7 @@ export async function startStore(options: { payments?: boolean } = {}) {
   await admin.query("select pg_advisory_unlock(1)");
   await admin.end();
 
-  const config = loadConfig({ NODE_ENV: "test", DATABASE_URL: inject("postgres").replace(/postgres$/, name), MEDIA_DIR: await mkdtemp(join(tmpdir(), "hoc-media-")), DB_POOL_MAX: "20" });
+  const config = loadConfig({ NODE_ENV: "test", DATABASE_URL: inject("postgres").replace(/postgres$/, name), MEDIA_DIR: await mkdtemp(join(tmpdir(), "hoc-media-")), DB_POOL_MAX: "20", WEBSITE_KEY: options.websiteKey });
   const outbox: Email[] = [];
   const flutterwave = await fakeFlutterwave();
   const ctx = createContext(config, {

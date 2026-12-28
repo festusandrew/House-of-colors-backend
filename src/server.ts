@@ -11,4 +11,6 @@ const stopJobs = config.RUN_JOBS ? startJobs(ctx) : async () => {};
 if (!ctx.payments) ctx.log.warn("No Flutterwave key is set, so only bank transfers recorded by staff are offered.");
 else if (config.FLUTTERWAVE_SECRET_KEY?.startsWith("FLWSECK_TEST")) ctx.log.warn("Flutterwave is in test mode, so no real money moves.");
 
+if (config.EMAIL_TO_LOG) ctx.log.warn("EMAIL_TO_LOG is on, so emails may be printed here instead of sent.");
+
 stopOnSignal(async () => { await app.close(); await stopJobs(); await ctx.close(); });

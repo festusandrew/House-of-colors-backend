@@ -83,12 +83,21 @@ The website has these pages. Keep their addresses, because emails and Flutterwav
 
 ## Put it online
 
-1. Create a PostgreSQL 15+ database, an S3-compatible bucket for photos (such as Cloudflare R2), and an SMTP account for email.
+1. Create a PostgreSQL 15+ database, an S3-compatible bucket for photos (such as Cloudflare R2), and an email service: SMTP, or [Resend](https://resend.com) if your host blocks SMTP.
 2. Set the variables from `.env.example` in your host's settings, with `NODE_ENV=production` and `HOST=0.0.0.0`. The server refuses to start if something important is missing, and says what.
 3. Set `TRUST_PROXY` to your load balancer's addresses. Without it, every visitor looks like the same person and they share one request limit.
 4. Before each new version starts, run `node dist/db/migrate.js`. The first time, also run `node dist/db/seed.js` for the starting catalogue and `node dist/create-staff.js` for the first owner.
 5. Start `node dist/server.js`, or build the `Dockerfile`. Use `/health` and `/ready` for health checks.
-6. Put the API on the same domain as the website, such as `api.example.com` next to `www.example.com`. Browsers won't send sign-in cookies otherwise.
+6. Put the API on the same domain as the website, such as `api.example.com` next to `www.example.com`. Browsers won't send sign-in cookies otherwise. Without your own domain, let the website pass requests on: set the same `WEBSITE_KEY` here and in the website, and follow the website's README.
+
+### On Railway
+
+`railway.json` builds the `Dockerfile`, updates the database before each version, and checks `/ready`.
+
+1. Add a PostgreSQL database, then this repository as a service. Put both in the same region.
+2. Attach a volume at `/app/.data` for photos, and set `RAILWAY_RUN_UID=0` so the server can write to it. With a volume, only one copy can run and there is a short pause at each update. Use an S3-compatible bucket before you grow.
+3. Set `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `SITE_URL`, `PUBLIC_API_URL` and `WEBSITE_KEY`.
+4. Railway blocks SMTP below its Pro plan. Set `RESEND_API_KEY` and `MAIL_FROM`, or `EMAIL_TO_LOG=true` while testing.
 
 ### Card payments with Flutterwave
 

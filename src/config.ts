@@ -14,10 +14,13 @@ const schema = z
     PUBLIC_API_URL: origin.default("http://localhost:4000"),
     CORS_ORIGINS: z.string().default("").transform((v) => v.split(",").map((o) => o.trim().replace(/\/$/, "")).filter(Boolean)),
     TRUST_PROXY: z.string().optional(),
+    WEBSITE_KEY: z.string().min(32, "must be at least 32 characters").optional(),
     FLUTTERWAVE_SECRET_KEY: z.string().startsWith("FLWSECK", "must be the secret key, which starts with FLWSECK").optional(),
     FLUTTERWAVE_SECRET_HASH: z.string().min(16, "must be at least 16 characters").optional(),
     PAYMENT_WINDOW_MINUTES: z.coerce.number().int().min(15).default(60),
     SMTP_URL: z.string().optional(),
+    RESEND_API_KEY: z.string().startsWith("re_").optional(),
+    EMAIL_TO_LOG: flag(false),
     MAIL_FROM: z.string().default("House of Colors <orders@example.com>"),
     S3_BUCKET: z.string().optional(),
     S3_ENDPOINT: z.url().optional(),
@@ -35,7 +38,8 @@ const schema = z
     if (env.NODE_ENV !== "production") return;
     need(env.SITE_URL.startsWith("https://") && env.PUBLIC_API_URL.startsWith("https://"), "SITE_URL and PUBLIC_API_URL must use https in production.");
     need(!env.FLUTTERWAVE_SECRET_KEY || env.FLUTTERWAVE_SECRET_HASH, "FLUTTERWAVE_SECRET_KEY also needs FLUTTERWAVE_SECRET_HASH in production, or payment webhooks are refused.");
-    need(env.SMTP_URL, "SMTP_URL is required in production, or nobody receives order emails or password resets.");
+    need(env.SMTP_URL || env.RESEND_API_KEY || env.EMAIL_TO_LOG, "SMTP_URL or RESEND_API_KEY is required in production, or nobody receives order emails or password resets. On a test site, EMAIL_TO_LOG=true prints emails in the log.");
+    need(!env.EMAIL_TO_LOG || !env.FLUTTERWAVE_SECRET_KEY || env.FLUTTERWAVE_SECRET_KEY.startsWith("FLWSECK_TEST"), "EMAIL_TO_LOG is only for test sites. Set up email before taking real payments.");
   });
 
 export type Config = z.infer<typeof schema>;

@@ -8,6 +8,7 @@ import { conflict, notFound } from "../../lib/errors.ts";
 import { roles } from "../../lib/permissions.ts";
 import { email, pageInfo, paging, staffPassword, text, token } from "../../lib/schemas.ts";
 import { checkSignIn, endSessions, forgetFailures, signIn, signOut, useLink, type StaffMember } from "../../lib/sessions.ts";
+import { visitorIp } from "../../lib/visitor.ts";
 import { enqueue } from "../jobs/queue.ts";
 import { audit } from "./audit.ts";
 
@@ -21,7 +22,7 @@ const tags = ["Admin: staff"];
 export const staffRoutes = (ctx: Context): FastifyPluginAsyncZod => async (app) => {
   app.post("/sign-in", { ...open, schema: { tags, summary: "Sign in to the admin", body: z.object({ email, password: z.string().min(1, "Enter your password.").max(128) }) } }, async (request, reply) => {
     const [member] = await ctx.db.select().from(staff).where(and(eq(staff.email, request.body.email), isNull(staff.disabledAt)));
-    await checkSignIn(ctx, "staff", request.body.email, request.ip, request.body.password, member?.passwordHash);
+    await checkSignIn(ctx, "staff", request.body.email, visitorIp(ctx.config, request), request.body.password, member?.passwordHash);
     await signIn(ctx, reply, "staff", member!.id);
     await audit(ctx.db, member!, "signed in", member!.email);
     return { data: me(member!) };
@@ -33,7 +34,7 @@ export const staffRoutes = (ctx: Context): FastifyPluginAsyncZod => async (app) 
   app.get("/me", { config: { permission: "any" }, schema: { tags, summary: "Who is signed in, and what they may do" } }, async (request) => ({ data: me(request.staff) }));
 
   app.put("/password", { config: { permission: "any", ...strict }, schema: { tags, summary: "Change your password", body: z.object({ current: z.string().max(128), password: staffPassword }) } }, async (request) => {
-    await checkSignIn(ctx, "staff", request.staff.email, request.ip, request.body.current, request.staff.passwordHash);
+    await checkSignIn(ctx, "staff", request.staff.email, visitorIp(ctx.config, request), request.body.current, request.staff.passwordHash);
     await ctx.db.update(staff).set({ passwordHash: await hashPassword(request.body.password) }).where(eq(staff.id, request.staff.id));
     await endSessions(ctx.db, "staff", request.staff.id, request);
     return { data: null };

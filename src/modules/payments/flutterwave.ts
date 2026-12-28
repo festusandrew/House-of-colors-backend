@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { sameText } from "../../lib/crypto.ts";
 import { AppError } from "../../lib/errors.ts";
 import type { PaymentProvider, ProviderRefund, Receipt } from "./provider.ts";
 
@@ -11,8 +11,6 @@ type Refund = { id: number; amount_refunded: number; status: string; flw_ref: st
 export const MAX_PAGE_MINUTES = 1440;
 /** Card refunds take up to 15 days, says Flutterwave. After that, someone should look. */
 const REFUND_DAYS = 15;
-
-const sameText = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 
 /**
  * Flutterwave puts the secret hash from its dashboard in a header, unchanged. It

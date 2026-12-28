@@ -7,6 +7,7 @@ import { hashPassword } from "../../lib/crypto.ts";
 import { conflict, notFound } from "../../lib/errors.ts";
 import { customerPassword, email, orderNumber, pageInfo, paging, phone, slug, text, token } from "../../lib/schemas.ts";
 import { checkSignIn, currentCustomer, endSessions, forgetFailures, needCustomer, signIn, signOut, useLink, type Customer } from "../../lib/sessions.ts";
+import { visitorIp } from "../../lib/visitor.ts";
 import { findProducts, publicProduct } from "../catalog/service.ts";
 import { enqueue } from "../jobs/queue.ts";
 import { accountOrders, orderViews } from "../orders/service.ts";
@@ -34,7 +35,7 @@ export const accountRoutes = (ctx: Context): FastifyPluginAsyncZod => async (app
 
   app.post("/account/sign-in", { ...strict, schema: { tags: ["Account"], summary: "Sign in", body: z.object({ email, password: z.string().min(1, "Enter your password.").max(128) }) } }, async (request, reply) => {
     const [customer] = await ctx.db.select().from(customers).where(eq(customers.email, request.body.email));
-    await checkSignIn(ctx, "customer", request.body.email, request.ip, request.body.password, customer?.passwordHash);
+    await checkSignIn(ctx, "customer", request.body.email, visitorIp(ctx.config, request), request.body.password, customer?.passwordHash);
     await signIn(ctx, reply, "customer", customer!.id);
     return { data: view(customer!) };
   });
@@ -58,7 +59,7 @@ export const accountRoutes = (ctx: Context): FastifyPluginAsyncZod => async (app
 
   app.put("/account/password", { ...strict, schema: { tags: ["Account"], summary: "Change your password", body: z.object({ current: z.string().max(128), password: customerPassword }) } }, async (request) => {
     const me = await needCustomer(ctx, request);
-    await checkSignIn(ctx, "customer", me.email, request.ip, request.body.current, me.passwordHash);
+    await checkSignIn(ctx, "customer", me.email, visitorIp(ctx.config, request), request.body.current, me.passwordHash);
     const passwordHash = await hashPassword(request.body.password);
     await ctx.db.update(customers).set({ passwordHash }).where(eq(customers.id, me.id));
     await endSessions(ctx.db, "customer", me.id, request);

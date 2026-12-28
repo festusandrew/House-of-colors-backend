@@ -14,6 +14,7 @@ import { resolve } from "node:path";
 import type { Context } from "./context.ts";
 import { AppError, duplicateOf } from "./lib/errors.ts";
 import type { Permission } from "./lib/permissions.ts";
+import { visitorIp } from "./lib/visitor.ts";
 import { accountRoutes } from "./modules/accounts/routes.ts";
 import { adminRoutes } from "./modules/admin/index.ts";
 import { catalogRoutes } from "./modules/catalog/routes.ts";
@@ -51,6 +52,7 @@ export async function buildApp(ctx: Context) {
   await app.register(cookie);
   await app.register(rateLimit, {
     max: 300, timeWindow: "1 minute",
+    keyGenerator: (request) => visitorIp(config, request),
     errorResponseBuilder: () => new AppError(429, "too_many_requests", "Too many requests. Wait a minute and try again."),
   });
   await app.register(multipart, { limits: { files: 1, fileSize: 20 * 1024 * 1024, fields: 0 } });

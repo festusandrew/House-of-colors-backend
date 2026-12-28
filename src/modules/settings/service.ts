@@ -5,6 +5,7 @@ import { HOME_STATE } from "../../lib/schemas.ts";
 /** Used until someone saves the settings page. The same placeholders the website started with. */
 export const defaultSettings: Settings = {
   supportEmail: null,
+  orderEmails: [],
   returnsWindowDays: 14,
   maxQuantityPerLine: 10,
   lowStockLimit: 5,

@@ -362,6 +362,8 @@ export const colorRequests = pgTable("color_requests", {
 export type DeliveryOption = { label: string; abuja: { fee: number; time: string }; nationwide: { fee: number; time: string } };
 export type Settings = {
   supportEmail: string | null;
+  /** Who hears about each purchase. With none, every owner does. */
+  orderEmails: string[];
   returnsWindowDays: number;
   maxQuantityPerLine: number;
   lowStockLimit: number;

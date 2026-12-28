@@ -104,6 +104,7 @@ async function recordPaid(ctx: Context, reference: string, { amount, providerId,
     }
     await note(tx, order.id, "Payment received");
     await enqueue(tx, "order-email", { orderId: order.id, about: "paid" });
+    await enqueue(tx, "order-alert", { orderId: order.id });
   });
 }
 

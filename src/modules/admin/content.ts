@@ -5,7 +5,8 @@ import type { Context } from "../../context.ts";
 import { colorRequests, messages, products, stories, subscribers } from "../../db/schema.ts";
 import { csvRow } from "../../lib/csv.ts";
 import { today } from "../../lib/dates.ts";
-import { notFound } from "../../lib/errors.ts";
+import { AppError, notFound } from "../../lib/errors.ts";
+import { canEmail } from "../../lib/mailer.ts";
 import { email, escapeLike, naira, optionalText, pageInfo, paging, slug, text } from "../../lib/schemas.ts";
 import { listStories, saveStory } from "../content/service.ts";
 import { changeSettings, getSettings } from "../settings/service.ts";
@@ -25,7 +26,7 @@ const storyBody = z.object({
 const place = z.object({ fee: naira, time: text("Enter a delivery time.", 60) });
 const option = z.object({ label: text("Enter a name.", 40), abuja: place, nationwide: place });
 const settingsBody = z.object({
-  supportEmail: email.nullable(), returnsWindowDays: z.number().int().min(0).max(365), maxQuantityPerLine: z.number().int().min(1).max(100),
+  supportEmail: email.nullable(), orderEmails: z.array(email).max(5, "Use 5 addresses or fewer."), returnsWindowDays: z.number().int().min(0).max(365), maxQuantityPerLine: z.number().int().min(1).max(100),
   lowStockLimit: z.number().int().min(0).max(10_000), bankDetails: z.string().trim().max(500).nullable(), delivery: z.object({ standard: option, express: option }),
 }).partial();
 
@@ -105,6 +106,14 @@ export const adminContentRoutes = (ctx: Context): FastifyPluginAsyncZod => async
   });
 
   app.get("/settings", { ...store, schema: { tags: ["Admin: settings"], summary: "Store settings" } }, async () => ({ data: await getSettings(ctx.db) }));
+  app.post("/settings/test-email", { config: { permission: "settings", rateLimit: { max: 5, timeWindow: "1 minute" } }, schema: { tags: ["Admin: settings"], summary: "Send yourself an email, to check that emails work" } }, async ({ staff }) => {
+    if (!canEmail(ctx.config)) throw new AppError(409, "no_email_service", "No email service is connected yet, so nothing can be sent.");
+    await ctx.mailer.send({ to: staff.email, subject: "Emails from your store work", text: `Hi ${staff.name},\n\nThis is the test you asked for. Emails from House of Colors are working.` }).catch((error: unknown) => {
+      ctx.log.error({ err: error }, "The test email failed");
+      throw new AppError(502, "email_failed", `The email service refused it. It said: ${(error as Error).message}`);
+    });
+    return { data: { to: staff.email } };
+  });
   app.patch("/settings", { ...store, schema: { tags: ["Admin: settings"], summary: "Change settings. Anything left out stays the same.", body: settingsBody } }, async (request) => ({
     data: await ctx.db.transaction(async (tx) => {
       const changes = Object.fromEntries(Object.entries(request.body).filter(([, v]) => v !== undefined));

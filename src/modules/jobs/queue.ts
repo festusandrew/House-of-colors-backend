@@ -4,6 +4,8 @@ import { jobs } from "../../db/schema.ts";
 /** Everything that happens after a change is saved, with the data each one needs. */
 export type Jobs = {
   "order-email": { orderId: string; about: "placed" | "paid" | "sent" | "cancelled" };
+  /** Tells the store someone bought something. */
+  "order-alert": { orderId: string };
   "staff-alert": { orderNumber: string; message: string };
   refund: { paymentId: string; refundReference: string };
   "customer-link": { email: string; purpose: "verify-email" | "reset-password" };

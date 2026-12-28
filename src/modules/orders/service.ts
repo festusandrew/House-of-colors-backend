@@ -163,7 +163,10 @@ async function createOrder(ctx: Context, tx: Tx, input: PlaceOrderInput, signedI
   if (code) await tx.update(discounts).set({ uses: sql`${discounts.uses} + 1` }).where(eq(discounts.id, code.id));
   await addEvent(tx, order!.id, "Order placed");
   // With online payment, the confirmation goes out once the money arrives.
-  if (free || !ctx.payments) await enqueue(tx, "order-email", { orderId: order!.id, about: "placed" });
+  if (free || !ctx.payments) {
+    await enqueue(tx, "order-email", { orderId: order!.id, about: "placed" });
+    await enqueue(tx, "order-alert", { orderId: order!.id });
+  }
   return order!;
 }
 

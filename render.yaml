@@ -42,6 +42,12 @@ services:
         generateValue: true
       - key: MEDIA_IN_DATABASE
         value: "true"
+      # Sends the emails. MAIL_FROM is the sender confirmed in Brevo, such as House of Colors <you@gmail.com>.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # Only counts while no email service is set.
       - key: EMAIL_TO_LOG
         value: "true"
       # Leaves room in 512 MB for resizing large photos.

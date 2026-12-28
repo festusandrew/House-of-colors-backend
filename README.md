@@ -61,6 +61,7 @@ Answers look like `{ "data": …, "page": … }`. Errors look like `{ "message":
 - **Abuja has its own delivery rate.** Every other state pays the nationwide one. `HOME_STATE` in `src/lib/schemas.ts` is where orders are sent from.
 - **A banner linked to a discount hides itself** while that discount is paused, ended or used up.
 - **A sale and a code can both apply.** The lowest sale price is used first, then the code.
+- **Each purchase is emailed to the store**: when it is paid online, or when it is placed if the shopper pays by transfer. It goes to the addresses in Admin → Settings, or else to every owner.
 - **Sales figures** count paid orders, without delivery fees, cancelled or refunded orders.
 
 ### Staff roles
@@ -119,7 +120,7 @@ What the free plans leave out:
 - Neon allows 1 GB, and about 400 hours a month awake. `DB_SLEEPS` lets it rest while nobody visits. Past the limit it stops until next month.
 - The server sleeps after 15 minutes without visitors and takes about a minute to wake. Emails, refunds and cancelling unpaid orders wait until then.
 - Photos are kept in the database (`MEDIA_IN_DATABASE`).
-- SMTP is blocked, so emails only go to the log (`EMAIL_TO_LOG`). `RESEND_API_KEY` works.
+- SMTP is blocked, so use `BREVO_API_KEY` or `RESEND_API_KEY`. Without one, emails only go to the log (`EMAIL_TO_LOG`). Resend needs your own domain. Brevo doesn't, but then sends from an address of its own, which more often lands in spam.
 
 Before taking real orders, use paid plans for both, set up email, and move photos to a bucket. Photos already in the database have to be uploaded again.
 

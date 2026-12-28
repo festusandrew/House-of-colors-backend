@@ -23,6 +23,7 @@ const schema = z
     PAYMENT_WINDOW_MINUTES: z.coerce.number().int().min(15).default(60),
     SMTP_URL: z.string().optional(),
     RESEND_API_KEY: z.string().startsWith("re_").optional(),
+    BREVO_API_KEY: z.string().trim().startsWith("xkeysib-", "must be an API key, which starts with xkeysib-").optional(),
     EMAIL_TO_LOG: flag(false),
     MAIL_FROM: z.string().default("House of Colors <orders@example.com>"),
     S3_BUCKET: z.string().optional(),
@@ -44,8 +45,9 @@ const schema = z
     need(env.SITE_URL.startsWith("https://") && env.PUBLIC_API_URL.startsWith("https://"), "SITE_URL and PUBLIC_API_URL must use https in production.");
     need(env.SECRETS_KEY, "SECRETS_KEY is required in production. It protects the codes staff sign in with. Use random text of 32 or more characters, and keep it the same.");
     need(!env.FLUTTERWAVE_SECRET_KEY || env.FLUTTERWAVE_SECRET_HASH, "FLUTTERWAVE_SECRET_KEY also needs FLUTTERWAVE_SECRET_HASH in production, or payment webhooks are refused.");
-    need(env.SMTP_URL || env.RESEND_API_KEY || env.EMAIL_TO_LOG, "SMTP_URL or RESEND_API_KEY is required in production, or nobody receives order emails or password resets. On a test site, EMAIL_TO_LOG=true prints emails in the log.");
-    need(!env.EMAIL_TO_LOG || !env.FLUTTERWAVE_SECRET_KEY || env.FLUTTERWAVE_SECRET_KEY.startsWith("FLWSECK_TEST"), "EMAIL_TO_LOG is only for test sites. Set up email before taking real payments.");
+    need(env.SMTP_URL || env.RESEND_API_KEY || env.BREVO_API_KEY || env.EMAIL_TO_LOG, "SMTP_URL, RESEND_API_KEY or BREVO_API_KEY is required in production, or nobody receives order emails or password resets. On a test site, EMAIL_TO_LOG=true prints emails in the log.");
+    need(!env.BREVO_API_KEY || !env.MAIL_FROM.includes("@example.com"), "BREVO_API_KEY also needs MAIL_FROM, the sender you confirmed in Brevo, such as House of Colors <you@gmail.com>.");
+    need(!env.EMAIL_TO_LOG || env.SMTP_URL || env.RESEND_API_KEY || env.BREVO_API_KEY || !env.FLUTTERWAVE_SECRET_KEY || env.FLUTTERWAVE_SECRET_KEY.startsWith("FLWSECK_TEST"), "EMAIL_TO_LOG is only for test sites. Set up email before taking real payments.");
   });
 
 export type Config = z.infer<typeof schema>;

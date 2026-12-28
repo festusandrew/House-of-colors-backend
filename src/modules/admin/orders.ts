@@ -8,7 +8,7 @@ import { csvRow } from "../../lib/csv.ts";
 import { TIME_ZONE, today } from "../../lib/dates.ts";
 import { AppError, invalid, notFound } from "../../lib/errors.ts";
 import { day, escapeLike, list, orderNumber, pageInfo, paging } from "../../lib/schemas.ts";
-import { addEvent, changeStatus, lockOrder, markPaid, orderViews, refund, type Order } from "../orders/service.ts";
+import { addEvent, changeStatus, lockOrder, markPaid, markRefunded, orderViews, refund, type Order } from "../orders/service.ts";
 import { audit } from "./audit.ts";
 
 const view = { config: { permission: "orders" as const } };
@@ -126,6 +126,15 @@ export const adminOrderRoutes = (ctx: Context): FastifyPluginAsyncZod => async (
       const payment = await refund(tx, order, request.body.paymentId, request.staff.id);
       if (payment.amount !== request.body.amount) throw invalid(`The payment was ₦${payment.amount.toLocaleString("en-NG")}. Reload the page and try again.`);
       await audit(tx, request.staff, "refunded", order.number, { amount: payment.amount, reference: payment.reference });
+    });
+    return { data: { order: await full(request.params.number) } };
+  });
+
+  app.post("/orders/:number/refunded", { ...money, schema: { tags, summary: "Finish a refund you have checked with the payment provider", params, body: z.object({ paymentId: z.uuid() }) } }, async (request) => {
+    await ctx.db.transaction(async (tx) => {
+      const order = await lockOrder(tx, request.params);
+      const payment = await markRefunded(tx, order, request.body.paymentId, request.staff.id);
+      await audit(tx, request.staff, "finished a refund", order.number, { amount: payment.amount, reference: payment.reference });
     });
     return { data: { order: await full(request.params.number) } };
   });

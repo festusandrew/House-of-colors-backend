@@ -1,7 +1,7 @@
-import { and, asc, eq, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import type { Context } from "../../context.ts";
 import type { Executor, Tx } from "../../db/client.ts";
-import { customers, discounts, orderEvents, orderLines, orders, payments, products, variants, type orderStatuses, type Settings } from "../../db/schema.ts";
+import { customers, discounts, jobs, orderEvents, orderLines, orders, payments, products, variants, type orderStatuses, type Settings } from "../../db/schema.ts";
 import { newOrderNumber, sha256 } from "../../lib/crypto.ts";
 import { minutesFromNow } from "../../lib/dates.ts";
 import { AppError, conflict, duplicateOf, invalid, notFound } from "../../lib/errors.ts";
@@ -9,7 +9,7 @@ import { findProducts, type ProductRow } from "../catalog/service.ts";
 import { priceBag } from "../discounts/pricing.ts";
 import { findCode } from "../discounts/service.ts";
 import { enqueue } from "../jobs/queue.ts";
-import { amountDue, checkStartedPayments, startPayment, syncPaymentStatus } from "../payments/service.ts";
+import { amountDue, checkStartedPayments, finishRefund, startPayment, syncPaymentStatus } from "../payments/service.ts";
 import { deliveryQuote, getSettings } from "../settings/service.ts";
 
 export type Order = typeof orders.$inferSelect;
@@ -303,7 +303,7 @@ export async function refund(tx: Tx, order: Order, paymentId: string | undefined
   if (!paid.length) throw conflict("There is no payment to refund on this order.");
   if (paid.length > 1) throw conflict("This order was paid more than once. Choose which payment to refund.");
   const payment = paid[0]!;
-  const online = payment.provider === "paystack";
+  const online = payment.provider === "flutterwave";
   const refundReference = online ? `refund-${crypto.randomUUID()}` : null;
   await tx.update(payments).set({ status: online ? "refunding" : "refunded", refundReference }).where(eq(payments.id, payment.id));
   await syncPaymentStatus(tx, order.id);
@@ -312,3 +312,13 @@ export async function refund(tx: Tx, order: Order, paymentId: string | undefined
   return payment;
 }
 
+
+/** For a refund the provider never confirms by itself. Staff check it on the provider's website first. */
+export async function markRefunded(tx: Tx, order: Order, paymentId: string, staffId: string) {
+  const [payment] = await tx.select().from(payments).where(and(eq(payments.id, paymentId), eq(payments.orderId, order.id), eq(payments.status, "refunding")));
+  if (!payment) throw conflict("This refund is no longer waiting. Reload the page.");
+  const [unsent] = await tx.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.kind, "refund"), isNull(jobs.failedAt), sql`${jobs.payload}->>'refundReference' = ${payment.refundReference}`));
+  if (unsent) throw conflict("This refund hasn’t been sent to Flutterwave yet. Try again in a few minutes.");
+  await finishRefund(tx, order, payment, staffId);
+  return payment;
+}

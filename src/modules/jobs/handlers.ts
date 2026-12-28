@@ -58,7 +58,9 @@ export const handlers: { [K in keyof Jobs]: (ctx: Context, payload: Jobs[K]) => 
     const [payment] = await ctx.db.select().from(payments).where(eq(payments.id, paymentId));
     if (payment?.status !== "refunding" || payment.refundReference !== refundReference) return;
     if (!ctx.payments) throw new Error("No payment provider is set up");
-    await ctx.payments.refund({ reference: payment.reference, refundReference });
+    const { amount, providerId, providerReference } = payment;
+    if (!providerId || !providerReference) throw new Error(`Payment ${payment.reference} has no Flutterwave transaction`);
+    await ctx.payments.refund({ amount, providerId, providerReference, refundReference });
   },
 
   async "customer-link"(ctx, { email, purpose }) {

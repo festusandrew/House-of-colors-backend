@@ -8,6 +8,7 @@ const ctx = createContext(config);
 const app = await buildApp(ctx);
 await app.listen({ host: config.HOST, port: config.PORT });
 const stopJobs = config.RUN_JOBS ? startJobs(ctx) : async () => {};
-if (!ctx.payments) ctx.log.warn("No Paystack key is set, so only bank transfers recorded by staff are offered.");
+if (!ctx.payments) ctx.log.warn("No Flutterwave key is set, so only bank transfers recorded by staff are offered.");
+else if (config.FLUTTERWAVE_SECRET_KEY?.startsWith("FLWSECK_TEST")) ctx.log.warn("Flutterwave is in test mode, so no real money moves.");
 
 stopOnSignal(async () => { await app.close(); await stopJobs(); await ctx.close(); });

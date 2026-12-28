@@ -55,26 +55,26 @@ export const orderRoutes = (ctx: Context): FastifyPluginAsyncZod => async (app) 
   app.post("/orders/pay", { ...limit(10), schema: { tags: ["Checkout"], summary: "Get the payment page for an unpaid order", body: lookup } },
     async ({ body }) => withPayment(await findOrderByEmail(ctx.db, body.number, body.email)));
 
-  app.post("/payments/confirm", { ...limit(30), schema: { tags: ["Checkout"], summary: "Check a payment after coming back from Paystack", body: z.object({ reference: z.string().min(1).max(100) }) } }, async ({ body }) => {
+  app.post("/payments/confirm", { ...limit(30), schema: { tags: ["Checkout"], summary: "Check a payment after coming back from the payment page", body: z.object({ reference: z.string().min(1).max(100), transactionId: z.string().regex(/^\d{1,20}$/).optional().describe("The provider's number for it, from the address it sent the shopper back to") }) } }, async ({ body }) => {
     const find = () => ctx.db.select({ orderId: orders.id, number: orders.number, paymentStatus: orders.paymentStatus, status: orders.status })
       .from(payments).innerJoin(orders, eq(orders.id, payments.orderId)).where(eq(payments.reference, body.reference));
     let [found] = await find();
     if (!found) throw notFound("Payment");
     if (found.paymentStatus === "pending") {
-      await checkStartedPayments(ctx, found.orderId);
+      await checkStartedPayments(ctx, found.orderId, body.transactionId ? { reference: body.reference, id: body.transactionId } : undefined);
       [found] = await find();
     }
     return { data: { id: found!.number, paymentStatus: found!.paymentStatus, status: found!.status } };
   });
 
   await app.register(async (webhooks) => {
-    // The signature covers the exact bytes sent, so this route must see the body untouched.
+    // A provider may sign the exact bytes sent, so this route sees the body untouched.
     webhooks.removeAllContentTypeParsers();
     webhooks.addContentTypeParser("*", { parseAs: "buffer" }, (_request, body, done) => done(null, body));
-    webhooks.post("/webhooks/paystack", { config: { rateLimit: false, fromAnywhere: true }, schema: { hide: true } }, async (request, reply) => {
+    webhooks.post("/webhooks/flutterwave", { config: { rateLimit: false, fromAnywhere: true }, schema: { hide: true } }, async (request, reply) => {
       const event = ctx.payments && Buffer.isBuffer(request.body) ? ctx.payments.readWebhook(request.body, request.headers) : null;
       if (!event) return reply.code(401).send({ message: "Bad signature.", code: "bad_signature" });
-      // An error here answers 500, and Paystack sends the event again later.
+      // An error here answers 500, and Flutterwave sends the event again later.
       await handlePaymentEvent(ctx, event);
       return { data: null };
     });

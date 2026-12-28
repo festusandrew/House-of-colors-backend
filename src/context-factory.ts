@@ -4,7 +4,7 @@ import { connect } from "./db/client.ts";
 import { createLogger } from "./lib/log.ts";
 import { createMailer } from "./lib/mailer.ts";
 import { createStorage } from "./lib/storage.ts";
-import { createPaystack } from "./modules/payments/paystack.ts";
+import { createFlutterwave } from "./modules/payments/flutterwave.ts";
 
 /** Builds everything the server or the worker needs from the configuration. */
 export function createContext(config: Config, overrides: Partial<Context> = {}): Context & { close: () => Promise<void> } {
@@ -14,7 +14,7 @@ export function createContext(config: Config, overrides: Partial<Context> = {}):
     config, db, log,
     mailer: createMailer(config, log),
     storage: createStorage(config),
-    payments: config.PAYSTACK_SECRET_KEY ? createPaystack({ secretKey: config.PAYSTACK_SECRET_KEY, signingSecret: config.PAYSTACK_WEBHOOK_SECRET }) : null,
+    payments: config.FLUTTERWAVE_SECRET_KEY ? createFlutterwave({ secretKey: config.FLUTTERWAVE_SECRET_KEY, secretHash: config.FLUTTERWAVE_SECRET_HASH }) : null,
     ...overrides,
     close: () => pool.end(),
   };

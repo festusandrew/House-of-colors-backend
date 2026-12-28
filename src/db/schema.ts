@@ -3,7 +3,7 @@ import {
   bigint, bigserial, boolean, check, customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 
-/** Money is stored as whole naira everywhere. Only the Paystack client converts to kobo. */
+/** Money is stored as whole naira everywhere. */
 const naira = (name: string) => integer(name);
 const at = (name: string) => timestamp(name, { withTimezone: true });
 const id = () => uuid().primaryKey().default(sql`gen_random_uuid()`);
@@ -239,15 +239,20 @@ export const orderEvents = pgTable("order_events", {
 export const payments = pgTable("payments", {
   id: id(),
   orderId: uuid("order_id").notNull().references(() => orders.id),
-  provider: text({ enum: ["paystack", "manual"] }).notNull(),
+  provider: text({ enum: ["flutterwave", "manual"] }).notNull(),
   reference: text().notNull().unique(),
   amount: naira("amount").notNull(),
   status: text({ enum: ["started", "failed", "paid", "refunding", "refunded"] }).notNull().default("started"),
-  /** Our name for the latest refund, used to ask the provider how it went. */
+  /** The provider's own number and reference, known once the money has arrived. Refunds need them. */
+  providerId: text("provider_id"),
+  providerReference: text("provider_reference"),
+  /** Our name for the latest refund. */
   refundReference: text("refund_reference"),
-  authorizationUrl: text("authorization_url"),
+  /** The payment page, and when it stops working. */
+  url: text("authorization_url"),
+  urlExpiresAt: at("url_expires_at"),
   createdAt: created(),
-}, (t) => [index("payments_order").on(t.orderId), index("payments_refunding").on(t.createdAt).where(sql`status = 'refunding'`)]);
+}, (t) => [index("payments_order").on(t.orderId), index("payments_provider_reference").on(t.providerReference), index("payments_refunding").on(t.createdAt).where(sql`status = 'refunding'`)]);
 
 // ---- Content and settings ------------------------------------------------------------
 

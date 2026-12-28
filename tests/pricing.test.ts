@@ -1,10 +1,9 @@
-import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.ts";
 import { csvRow } from "../src/lib/csv.ts";
 import { priceBag, type CodeRules } from "../src/modules/discounts/pricing.ts";
 import { discountStatus } from "../src/modules/discounts/service.ts";
-import { isFromPaystack } from "../src/modules/payments/paystack.ts";
+import { isFromFlutterwave, refundState } from "../src/modules/payments/flutterwave.ts";
 
 const code = (changes: Partial<CodeRules> = {}): CodeRules => ({ name: "CODE", type: "percent", value: 10, scope: "all", targets: [], minimum: 0, ...changes });
 const line = (key: string, price: number, quantity = 1, collections: string[] = []) => ({ key, price, quantity, collections });
@@ -36,21 +35,22 @@ it("counts the last day of a discount as active", () => {
 
 it("stops spreadsheets running text as formulas", () => expect(csvRow(["=HYPERLINK(1)", 'a "b"', -5])).toBe('"\'=HYPERLINK(1)","a ""b""","-5"\r\n'));
 
-describe("Paystack signatures", () => {
-  const body = Buffer.from('{"event":"charge.success"}');
-  const sign = (secret: string, text: string) => createHmac("sha512", secret).update(text).digest("hex");
-  const now = 1_800_000_000;
-  const signed = (t: number, secret = "whsec_a") => ({ "paystack-signature": `t=${t},v1=old:${"0".repeat(128)},v1=key:${sign(secret, `${t}.${body.toString()}`)}` });
-  it("accepts the newer header, even while secrets are being changed", () => expect(isFromPaystack(body, signed(now), "sk", "whsec_a", now)).toBe(true));
-  it("refuses old, wrong or missing signatures", () => {
-    expect(isFromPaystack(body, signed(now - 301), "sk", "whsec_a", now)).toBe(false);
-    expect(isFromPaystack(body, signed(now, "whsec_b"), "sk", "whsec_a", now)).toBe(false);
-    expect(isFromPaystack(body, {}, "sk", "whsec_a", now)).toBe(false);
+describe("Flutterwave", () => {
+  it("only accepts webhooks with the secret hash", () => {
+    expect(isFromFlutterwave({ "verif-hash": "right" }, "right")).toBe(true);
+    for (const headers of [{ "verif-hash": "wrong" }, { "verif-hash": "" }, { "verif-hash": ["right"] }, {}]) expect(isFromFlutterwave(headers, "right")).toBe(false);
+    // With no hash set, nothing can be trusted, not even an empty header.
+    for (const headers of [{ "verif-hash": "" }, {}]) expect(isFromFlutterwave(headers, undefined)).toBe(false);
   });
-  it("does not fall back to the older header once a signing secret is set", () => {
-    const old = { "x-paystack-signature": sign("sk", body.toString()) };
-    expect(isFromPaystack(body, old, "sk")).toBe(true);
-    expect(isFromPaystack(body, old, "sk", "whsec_a", now)).toBe(false);
+  it("knows when a refund has reached the customer", () => {
+    const now = Date.parse("2027-01-20T12:00:00Z");
+    const state = (status: string, meta: string | null = null, created_at = "2027-01-19T12:00:00Z") => refundState({ status, meta, created_at }, now);
+    for (const status of ["completed-mpgs", "completedmpgs", "completed-bank-transfer", "completed-offline"]) expect(state(status)).toBe("done");
+    for (const status of ["completed", "processing", "pending-mpgs"]) expect(state(status)).toBe("pending");
+    expect(state("failed")).toBe("failed");
+    expect(state("completed", '{"disburse_status":"failed"}')).toBe("attention");
+    expect(state("completed", "not json")).toBe("pending");
+    expect(state("pending-mpgs", null, "2027-01-01T12:00:00Z")).toBe("attention");
   });
 });
 
@@ -61,5 +61,7 @@ describe("configuration", () => {
     expect(() => loadConfig({})).toThrow(/DATABASE_URL is required/);
     expect(() => loadConfig({ ...live, SITE_URL: "http://a.com" })).toThrow(/https/);
     expect(() => loadConfig({ ...live, SMTP_URL: "" })).toThrow(/SMTP_URL/);
+    expect(() => loadConfig({ ...live, FLUTTERWAVE_SECRET_KEY: "FLWSECK-x" })).toThrow(/FLUTTERWAVE_SECRET_HASH/);
+    expect(() => loadConfig({ ...live, FLUTTERWAVE_SECRET_KEY: "FLWPUBK-x" })).toThrow(/starts with FLWSECK/);
   });
 });

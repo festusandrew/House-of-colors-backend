@@ -7,7 +7,8 @@ import { jobs, orderEvents, orders, payments } from "../../db/schema.ts";
 import { minutesFromNow } from "../../lib/dates.ts";
 import { AppError, conflict } from "../../lib/errors.ts";
 import { enqueue } from "../jobs/queue.ts";
-import type { PaymentEvent } from "./paystack.ts";
+import { MAX_PAGE_MINUTES } from "./flutterwave.ts";
+import type { PaymentEvent, Receipt } from "./provider.ts";
 
 type Order = typeof orders.$inferSelect;
 type Payment = typeof payments.$inferSelect;
@@ -19,6 +20,10 @@ export async function amountDue(db: Executor, order: Pick<Order, "id" | "total">
   return Math.max(0, order.total - row!.paid);
 }
 
+/** The payment page closes when the order would be cancelled. At least a few minutes, or nobody could finish. */
+const minutesToPay = (ctx: Context, order: Order) =>
+  Math.min(MAX_PAGE_MINUTES, Math.max(5, order.paymentDueAt ? Math.floor((order.paymentDueAt.getTime() - Date.now()) / 60_000) : ctx.config.PAYMENT_WINDOW_MINUTES));
+
 /** The payment page for an order. There is only ever one open, so nobody can pay on two. */
 export async function startPayment(ctx: Context, order: Order): Promise<string> {
   for (let attempt = 0; attempt < 12; attempt++) {
@@ -26,20 +31,20 @@ export async function startPayment(ctx: Context, order: Order): Promise<string> 
       const [current] = await tx.select().from(orders).where(eq(orders.id, order.id)).for("update");
       if (current!.paymentStatus !== "pending" || current!.status === "Cancelled") throw conflict("This order no longer needs a payment. Reload the page.");
       const [open] = await tx.select().from(payments).where(and(eq(payments.orderId, order.id), eq(payments.status, "started")));
-      if (open?.authorizationUrl) return { url: open.authorizationUrl };
-      if (open && open.createdAt > minutesFromNow(-1)) return null;
-      // Nobody was ever given a link to this one: the server stopped before it could save it.
+      if (open?.url && (!open.urlExpiresAt || open.urlExpiresAt > new Date())) return { url: open.url };
+      if (open && !open.url && open.createdAt > minutesFromNow(-1)) return null;
+      // Its page has closed, or the server stopped before anyone was given the link.
       if (open) await tx.update(payments).set({ status: "failed" }).where(eq(payments.id, open.id));
       // Saved before calling out, so a payment can never arrive for a reference we do not know.
-      const [payment] = await tx.insert(payments).values({ orderId: order.id, provider: "paystack", reference: `${order.number}-${randomBytes(6).toString("hex")}`, amount: await amountDue(tx, order) }).returning();
-      return { payment: payment! };
+      const [payment] = await tx.insert(payments).values({ orderId: order.id, provider: "flutterwave", reference: `${order.number}-${randomBytes(6).toString("hex")}`, amount: await amountDue(tx, order) }).returning();
+      return { payment: payment!, minutes: minutesToPay(ctx, current!) };
     });
     if (!step) { await wait(400); continue; } // Another request is opening the page right now.
     if (step.payment === undefined) return step.url;
     const { id, reference, amount } = step.payment;
     try {
-      const { url } = await ctx.payments!.start({ reference, amount, email: order.email, method: order.paymentMethod, orderNumber: order.number, returnUrl: `${ctx.config.SITE_URL}/checkout/complete` });
-      await ctx.db.update(payments).set({ authorizationUrl: url }).where(eq(payments.id, id));
+      const { url } = await ctx.payments!.start({ reference, amount, minutes: step.minutes, email: order.email, name: `${order.firstName} ${order.lastName}`, method: order.paymentMethod, orderNumber: order.number, returnUrl: `${ctx.config.SITE_URL}/checkout/complete` });
+      await ctx.db.update(payments).set({ url, urlExpiresAt: minutesFromNow(step.minutes) }).where(eq(payments.id, id));
       return url;
     } catch (error) {
       await ctx.db.update(payments).set({ status: "failed" }).where(eq(payments.id, id));
@@ -76,16 +81,16 @@ async function lockByReference(tx: Tx, reference: string) {
 }
 
 /** Records money the provider says it received. Safe to call any number of times. */
-export async function recordPaid(ctx: Context, reference: string, amount: number) {
+async function recordPaid(ctx: Context, reference: string, { amount, providerId, providerReference }: Receipt) {
   await ctx.db.transaction(async (tx) => {
     const found = await lockByReference(tx, reference);
     if (!found) return ctx.log.warn({ reference }, "Payment for an unknown reference");
     const { order, payment } = found;
     if (payment.status !== "started" && payment.status !== "failed") return;
     // The amount received is what counts, so a short payment can be refunded but does not pay for the order.
-    await tx.update(payments).set({ status: "paid", amount }).where(eq(payments.id, payment.id));
+    await tx.update(payments).set({ status: "paid", amount, providerId, providerReference }).where(eq(payments.id, payment.id));
     if (amount < payment.amount) {
-      await note(tx, order.id, `Paystack received ${naira(amount)} but ${naira(payment.amount)} was due. Refund it, or collect the rest.`);
+      await note(tx, order.id, `Flutterwave received ${naira(amount)} but ${naira(payment.amount)} was due. Refund it, or collect the rest.`);
       return alertStaff(tx, order, `was paid ${naira(amount)} when ${naira(payment.amount)} was due. Refund it, or collect the rest.`);
     }
     if (order.paymentStatus === "paid") {
@@ -103,38 +108,56 @@ export async function recordPaid(ctx: Context, reference: string, amount: number
 }
 
 export async function handlePaymentEvent(ctx: Context, event: PaymentEvent) {
-  if (event.type === "paid") return recordPaid(ctx, event.reference, event.amount);
-  if (event.type === "other") return;
-  const [payment] = await ctx.db.select().from(payments).where(eq(payments.reference, event.reference));
-  if (!payment) return;
-  // Events can be late, repeated or about another refund. So for one of ours, the event is only a hint to go and ask.
-  if (payment.status === "refunding") await settleRefund(ctx, payment);
-  if (!event.done) return;
-  await ctx.db.transaction(async (tx) => {
-    const { order, payment: now } = (await lockByReference(tx, event.reference))!;
-    // Anything else was refunded in Paystack's own dashboard.
-    if (event.amount < now.amount) await note(tx, order.id, `${naira(event.amount)} of ${naira(now.amount)} was refunded in Paystack${event.id ? ` (${event.id})` : ""}`);
-    else if (now.status === "paid") await finishRefund(tx, order, now);
-  });
+  if (!ctx.payments || event.type === "other") return;
+  if (event.type === "payment") {
+    // The Flutterwave account may also take payments that have nothing to do with this shop.
+    const [payment] = await ctx.db.select().from(payments).where(eq(payments.reference, event.reference));
+    if (payment?.status !== "started" && payment?.status !== "failed") return;
+    const receipt = await ctx.payments.check(event.reference, event.transactionId);
+    if (receipt) await recordPaid(ctx, event.reference, receipt);
+    return;
+  }
+  const [payment] = await ctx.db.select().from(payments).where(eq(payments.providerReference, event.providerReference));
+  if (payment?.status === "paid") await noteOutsideRefund(ctx, payment, event);
+  else if (payment?.status === "refunding") await settleRefund(ctx, payment);
 }
 
-async function finishRefund(tx: Tx, order: Order, payment: Payment) {
+/** Staff can also refund on Flutterwave's own website, so keep the order in step with that. */
+async function noteOutsideRefund(ctx: Context, payment: Payment, event: { id: string; providerReference: string }) {
+  const refund = (await ctx.payments!.refunds(event)).find((r) => r.id === event.id);
+  if (!refund || refund.state === "failed") return;
+  const refundReference = `flutterwave-${refund.id}`;
+  await ctx.db.transaction(async (tx) => {
+    const { order, payment: now } = (await lockByReference(tx, payment.reference))!;
+    if (now.status !== "paid") return;
+    if (refund.amount < now.amount) return void await note(tx, order.id, `${naira(refund.amount)} of ${naira(now.amount)} was refunded in Flutterwave (${refund.id})`);
+    await tx.update(payments).set({ status: "refunding", refundReference }).where(eq(payments.id, now.id));
+    await syncPaymentStatus(tx, order.id);
+    await note(tx, order.id, `Refund of ${naira(now.amount)} started in Flutterwave (${refund.id})`);
+  });
+  await settleRefund(ctx, { ...payment, refundReference });
+}
+
+export async function finishRefund(tx: Tx, order: Order, payment: Payment, staffId: string | null = null) {
   await tx.update(payments).set({ status: "refunded" }).where(eq(payments.id, payment.id));
   await syncPaymentStatus(tx, order.id);
-  await tx.insert(orderEvents).values({ orderId: order.id, text: `Refund of ${naira(payment.amount)} completed` });
+  await tx.insert(orderEvents).values({ orderId: order.id, staffId, text: `Refund of ${naira(payment.amount)} completed` });
 }
 
 /** Asks the provider how our refund went, and records the answer. */
 async function settleRefund(ctx: Context, payment: Payment) {
-  if (!ctx.payments || !payment.refundReference) return;
-  const outcome = await ctx.payments.checkRefund(payment.refundReference);
+  if (!ctx.payments || !payment.refundReference || !payment.providerReference) return;
+  const all = await ctx.payments.refunds({ providerReference: payment.providerReference });
+  // We always refund the whole payment, so any full refund that has not failed is the one. An older failure is not.
+  const found = all.find((r) => r.state !== "failed" && r.amount >= payment.amount) ?? all.find((r) => r.reference === payment.refundReference);
+  const outcome = found?.state ?? "missing";
   if (outcome === "pending") return;
   await ctx.db.transaction(async (tx) => {
     const { order, payment: now } = (await lockByReference(tx, payment.reference))!;
     if (now.status !== "refunding" || now.refundReference !== payment.refundReference) return;
     if (outcome === "done") return finishRefund(tx, order, now);
     if (outcome === "attention") {
-      if (await note(tx, order.id, "Paystack needs more details to finish this refund. Open it in the Paystack dashboard.")) await alertStaff(tx, order, "has a refund that needs more details. Open it in the Paystack dashboard.");
+      if (await note(tx, order.id, "Flutterwave hasn’t confirmed this refund reached the customer. Check it in the Flutterwave dashboard, then mark it as finished.")) await alertStaff(tx, order, "has a refund that may not have reached the customer. Check it in the Flutterwave dashboard, then mark it as finished.");
       return;
     }
     if (outcome === "missing") {
@@ -144,8 +167,8 @@ async function settleRefund(ctx: Context, payment: Payment) {
     // Back to paid, so staff can try again.
     await tx.update(payments).set({ status: "paid" }).where(eq(payments.id, now.id));
     await syncPaymentStatus(tx, order.id);
-    await tx.insert(orderEvents).values({ orderId: order.id, text: "The refund didn’t go through. Check Paystack, then try again." });
-    await alertStaff(tx, order, "could not be refunded. Check Paystack, then try again.");
+    await tx.insert(orderEvents).values({ orderId: order.id, text: "The refund didn’t go through. Check Flutterwave, then try again." });
+    await alertStaff(tx, order, "could not be refunded. Check Flutterwave, then try again.");
   });
 }
 
@@ -158,11 +181,11 @@ export async function followUpRefunds(ctx: Context) {
 }
 
 /** Asks the provider about every open payment on an order, and records any that were paid. */
-export async function checkStartedPayments(ctx: Context, orderId: string) {
+export async function checkStartedPayments(ctx: Context, orderId: string, transaction?: { reference: string; id: string }) {
   if (!ctx.payments) return;
-  const open = await ctx.db.select().from(payments).where(and(eq(payments.orderId, orderId), eq(payments.status, "started"), eq(payments.provider, "paystack")));
+  const open = await ctx.db.select().from(payments).where(and(eq(payments.orderId, orderId), eq(payments.status, "started"), eq(payments.provider, "flutterwave")));
   for (const { reference } of open) {
-    const result = await ctx.payments.check(reference);
-    if (result.paid) await recordPaid(ctx, reference, result.amount);
+    const receipt = (transaction?.reference === reference ? await ctx.payments.check(reference, transaction.id) : null) ?? await ctx.payments.check(reference);
+    if (receipt) await recordPaid(ctx, reference, receipt);
   }
 }

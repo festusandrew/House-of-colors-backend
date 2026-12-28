@@ -41,7 +41,7 @@ One app, split into modules that can be moved out later if one needs to grow by 
 | `src/modules/catalog` | Products, collections, search, filters, current prices |
 | `src/modules/discounts` | Codes and sales. `pricing.ts` holds all the arithmetic |
 | `src/modules/orders` | Quotes, checkout, stock, statuses, tracking |
-| `src/modules/payments` | Paystack, webhooks, refunds. Add another provider by writing one `PaymentProvider` |
+| `src/modules/payments` | Flutterwave, webhooks, refunds. Switch provider by writing another `PaymentProvider` |
 | `src/modules/accounts` | Customer accounts and favourites |
 | `src/modules/content` | Stories, newsletter, contact form, colour requests |
 | `src/modules/admin` | Everything staff use, plus the audit log |
@@ -52,10 +52,10 @@ Answers look like `{ "data": …, "page": … }`. Errors look like `{ "message":
 
 ### Rules worth knowing
 
-- **Money is whole naira.** Only `paystack.ts` converts to kobo.
+- **Money is whole naira.**
 - **The server sets every price.** The website sends the total the shopper saw, and the order is refused if it differs.
 - **Stock can be unset.** A size with no stock number can always be bought. The starting catalogue has none set.
-- **An order must be paid before it can be packed.** Unpaid Paystack orders are cancelled after 60 minutes and their stock goes back on sale.
+- **An order must be paid before it can be packed.** Unpaid online orders are cancelled after 60 minutes and their stock goes back on sale.
 - **Discount days are Lagos days**, and the end date is included.
 - **A sale and a code can both apply.** The lowest sale price is used first, then the code.
 - **Sales figures** count paid orders, without delivery fees, cancelled or refunded orders.
@@ -71,7 +71,7 @@ Answers look like `{ "data": …, "page": … }`. Errors look like `{ "message":
 
 ## Website pages used in emails and payments
 
-The website has these pages. Keep their addresses, because emails and Paystack link to them. Each page sends the part after `#token=` in the matching request.
+The website has these pages. Keep their addresses, because emails and Flutterwave link to them. Each page sends the part after `#token=` in the matching request.
 
 | Page | Request |
 | --- | --- |
@@ -79,7 +79,7 @@ The website has these pages. Keep their addresses, because emails and Paystack l
 | `/account/reset` | `POST /account/password/reset` |
 | `/admin/set-password` | `POST /admin/password/set` |
 | `/newsletter/confirm`, `/newsletter/unsubscribe` | `POST` to the same path |
-| `/checkout/complete?reference=…` | `POST /payments/confirm`, where shoppers return from Paystack |
+| `/checkout/complete?tx_ref=…&transaction_id=…` | `POST /payments/confirm`, where shoppers return from Flutterwave |
 
 ## Put it online
 
@@ -90,7 +90,23 @@ The website has these pages. Keep their addresses, because emails and Paystack l
 5. Start `node dist/server.js`, or build the `Dockerfile`. Use `/health` and `/ready` for health checks.
 6. Put the API on the same domain as the website, such as `api.example.com` next to `www.example.com`. Browsers won't send sign-in cookies otherwise.
 
-For Paystack, set `PAYSTACK_SECRET_KEY`, then add the webhook address `https://your-api/api/webhooks/paystack` in the Paystack dashboard. Try a full payment and refund with test keys first.
+### Card payments with Flutterwave
+
+The backend uses Flutterwave's v3 API and its hosted Checkout page, so card details never reach this server. Do these steps in test mode first, then again in live mode.
+
+1. In the Flutterwave dashboard, open **Settings → API Keys** and copy the **secret key** into `FLUTTERWAVE_SECRET_KEY`. It starts with `FLWSECK_TEST` in test mode.
+2. Make up a long random secret hash, for example with `openssl rand -hex 32`. Put it in `FLUTTERWAVE_SECRET_HASH`.
+3. Open **Settings → Webhooks** and choose v3 webhooks. Enter `https://your-api/api/webhooks/flutterwave` and the same secret hash, and turn on retries.
+4. On the same page, under **Webhook preferences with custom url**, turn on webhooks for refunds with the same address.
+5. In **Settings → Business preference**, turn off **Disable preferred payment methods**. Otherwise shoppers see every payment method, not only the one they chose.
+
+Good to know:
+
+- Webhooks need a public address, so none reach your own computer. Payments are still confirmed there when the shopper comes back.
+- Webhooks are only a hint. Every payment and refund is checked with Flutterwave before an order changes.
+- Refunds come out of your Flutterwave balance. If it is too low, the refund goes back to staff to try again.
+- Card refunds take 3 to 15 days and don't work in test mode. Try a small real one before launch.
+- Flutterwave doesn't always confirm that a refund arrived. After 15 days staff are asked to check, and can mark it as finished.
 
 ### Growing
 

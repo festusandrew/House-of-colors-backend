@@ -1,14 +1,15 @@
 import { sql } from "drizzle-orm";
 import { fileURLToPath } from "node:url";
 import { connect, type Db } from "./client.ts";
-import { collectionProducts, collections, products, sizes, stories, variants } from "./schema.ts";
+import { collectionProducts, collections, products, sizes, staff, stories, variants } from "./schema.ts";
 import * as data from "./seed-data.ts";
 
-/** Fills an empty database with the website's starting catalogue. Does nothing if there are products. */
+/** Fills an empty database with the website's starting catalogue. Does nothing once there are products or staff, so
+ * a shop that has removed every product does not get these back. */
 export async function seed(db: Db) {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(4815162343)`);
-    if (await tx.$count(products)) return false;
+    if ((await tx.$count(products)) || (await tx.$count(staff))) return false;
     const day = 86_400_000;
     const saved = await tx.insert(collections).values(data.collections.map((c, position) => ({ ...c, position, visible: true }))).returning();
     for (const [position, { sizes: offered, collections: names, ...p }] of data.products.entries()) {
@@ -27,6 +28,6 @@ export async function seed(db: Db) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required.");
   const { db, pool } = connect(process.env.DATABASE_URL);
-  console.log((await seed(db)) ? "Added the starting catalogue." : "There are already products, so nothing was added.");
+  console.log((await seed(db)) ? "Added the starting catalogue." : "The shop is already set up, so nothing was added.");
   await pool.end();
 }

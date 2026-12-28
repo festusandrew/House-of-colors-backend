@@ -28,6 +28,7 @@ const schema = z
     S3_ACCESS_KEY_ID: z.string().optional(),
     S3_SECRET_ACCESS_KEY: z.string().optional(),
     MEDIA_URL: origin.optional(),
+    MEDIA_IN_DATABASE: flag(false),
     MEDIA_DIR: z.string().default(".data/media"),
     RUN_JOBS: flag(true),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
@@ -35,6 +36,7 @@ const schema = z
   .superRefine((env, ctx) => {
     const need = (ok: unknown, message: string) => { if (!ok) ctx.addIssue({ code: "custom", message }); };
     if (env.S3_BUCKET) need(env.MEDIA_URL && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY, "S3_BUCKET also needs MEDIA_URL, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY.");
+    need(!env.S3_BUCKET || !env.MEDIA_IN_DATABASE, "Set either S3_BUCKET or MEDIA_IN_DATABASE, not both.");
     if (env.NODE_ENV !== "production") return;
     need(env.SITE_URL.startsWith("https://") && env.PUBLIC_API_URL.startsWith("https://"), "SITE_URL and PUBLIC_API_URL must use https in production.");
     need(!env.FLUTTERWAVE_SECRET_KEY || env.FLUTTERWAVE_SECRET_HASH, "FLUTTERWAVE_SECRET_KEY also needs FLUTTERWAVE_SECRET_HASH in production, or payment webhooks are refused.");
@@ -46,7 +48,9 @@ export type Config = z.infer<typeof schema>;
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   // An empty line in .env means "not set".
-  const result = schema.safeParse(Object.fromEntries(Object.entries(env).filter(([, value]) => value !== "")));
+  const given = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ""));
+  // Render tells each service its own address.
+  const result = schema.safeParse({ PUBLIC_API_URL: given.RENDER_EXTERNAL_URL, ...given });
   if (result.success) return result.data;
   throw new Error(`Configuration problem:\n${result.error.issues.map((i) => `- ${i.path.join(".")} ${i.message}`.replace("-  ", "- ")).join("\n")}`);
 }

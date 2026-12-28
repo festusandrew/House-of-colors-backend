@@ -5,7 +5,7 @@ import type { Config } from "../config.ts";
 export type Email = { to: string; subject: string; text: string };
 export type Mailer = { send(email: Email): Promise<void> };
 
-/** Sends over the web, for hosts such as Railway that block ordinary email (SMTP). See https://resend.com/docs */
+/** Sends over the web, for hosts such as Render that block ordinary email (SMTP). See https://resend.com/docs */
 export function createResend(options: { apiKey: string; from: string; baseUrl?: string }): Mailer {
   return {
     async send({ to, subject, text }) {

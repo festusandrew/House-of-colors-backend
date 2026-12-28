@@ -11,8 +11,9 @@ import Fastify from "fastify";
 import { hasZodFastifySchemaValidationErrors, jsonSchemaTransform, serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
+import { z } from "zod";
 import type { Context } from "./context.ts";
-import { AppError, duplicateOf } from "./lib/errors.ts";
+import { AppError, duplicateOf, notFound } from "./lib/errors.ts";
 import type { Permission } from "./lib/permissions.ts";
 import { visitorIp } from "./lib/visitor.ts";
 import { accountRoutes } from "./modules/accounts/routes.ts";
@@ -88,7 +89,13 @@ export async function buildApp(ctx: Context) {
     await app.register(swagger, { openapi: { info: { title: "House of Colors API", version: "1" } }, transform: jsonSchemaTransform });
     await app.register(swaggerUi, { routePrefix: "/docs" });
   }
-  if (!config.S3_BUCKET) {
+  if (ctx.storage.read) {
+    app.get("/media/:name", { config: { rateLimit: false }, schema: { params: z.object({ name: z.string().regex(/^[0-9a-f-]{36}\.webp$/) }) } }, async (request, reply) => {
+      const photo = await ctx.storage.read!(`media/${(request.params as { name: string }).name}`);
+      if (!photo) throw notFound("Photo");
+      return reply.type("image/webp").header("Cache-Control", "public, max-age=31536000, immutable").send(photo);
+    });
+  } else if (!config.S3_BUCKET) {
     const root = resolve(config.MEDIA_DIR);
     await mkdir(root, { recursive: true });
     await app.register(serveStatic, { root, prefix: "/media/", index: false, immutable: true, maxAge: "1y" });

@@ -13,7 +13,7 @@ export function createContext(config: Config, overrides: Partial<Context> = {}):
   return {
     config, db, log,
     mailer: createMailer(config, log),
-    storage: createStorage(config),
+    storage: createStorage(config, db),
     payments: config.FLUTTERWAVE_SECRET_KEY ? createFlutterwave({ secretKey: config.FLUTTERWAVE_SECRET_KEY, secretHash: config.FLUTTERWAVE_SECRET_HASH }) : null,
     ...overrides,
     close: () => pool.end(),

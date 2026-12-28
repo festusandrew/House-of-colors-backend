@@ -1,0 +1,36 @@
+# Sets up the backend and its database on Render: New > Blueprint, then choose this repository.
+# These are free plans, for testing. README.md says what to change before taking real orders.
+databases:
+  - name: house-of-colors-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "17"
+
+services:
+  - type: web
+    name: house-of-colors-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    # The free plan has no step before a release, so this also updates the database.
+    dockerCommand: node dist/start.js
+    healthCheckPath: /ready
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: house-of-colors-db
+          property: connectionString
+      # The website's address, such as https://your-site.vercel.app
+      - key: SITE_URL
+        sync: false
+      # Copy this into the website's settings.
+      - key: WEBSITE_KEY
+        generateValue: true
+      - key: MEDIA_IN_DATABASE
+        value: "true"
+      - key: EMAIL_TO_LOG
+        value: "true"
+      # Leaves room in 512 MB for resizing large photos.
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=160

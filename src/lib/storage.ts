@@ -1,10 +1,10 @@
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import type { Config } from "../config.ts";
-import type { Executor } from "../db/client.ts";
-import { media } from "../db/schema.ts";
+import type { Db, Executor } from "../db/client.ts";
+import { media, mediaFiles } from "../db/schema.ts";
 import { invalid } from "./errors.ts";
 
 /**
@@ -13,13 +13,15 @@ import { invalid } from "./errors.ts";
  */
 export type Storage = {
   put(path: string, body: Buffer): Promise<void>;
+  /** Only when photos are in the database, so this API hands them out. Null when there is no such photo. */
+  read?(path: string): Promise<Buffer | null>;
   /** What the website should show: the name as it is, or a full address. */
   url(ref: string): string;
   /** The reverse, for saving. Refuses addresses from anywhere else. */
   toPaths(db: Executor, refs: string[]): Promise<string[]>;
 };
 
-export function createStorage(config: Config): Storage {
+export function createStorage(config: Config, db: Db): Storage {
   const base = config.S3_BUCKET ? config.MEDIA_URL! : config.PUBLIC_API_URL;
   const shared: Pick<Storage, "url" | "toPaths"> = {
     url: (ref) => (ref.startsWith("media/") ? `${base}/${ref}` : ref),
@@ -33,6 +35,14 @@ export function createStorage(config: Config): Storage {
       return paths;
     },
   };
+
+  if (config.MEDIA_IN_DATABASE) {
+    return {
+      ...shared,
+      async put(path, body) { await db.insert(mediaFiles).values({ path, body }); },
+      async read(path) { return (await db.select().from(mediaFiles).where(eq(mediaFiles.path, path)))[0]?.body ?? null; },
+    };
+  }
 
   if (!config.S3_BUCKET) {
     // Paths come from our own database, but never let one point outside the folder.

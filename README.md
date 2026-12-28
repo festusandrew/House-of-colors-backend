@@ -90,14 +90,22 @@ The website has these pages. Keep their addresses, because emails and Flutterwav
 5. Start `node dist/server.js`, or build the `Dockerfile`. Use `/health` and `/ready` for health checks.
 6. Put the API on the same domain as the website, such as `api.example.com` next to `www.example.com`. Browsers won't send sign-in cookies otherwise. Without your own domain, let the website pass requests on: set the same `WEBSITE_KEY` here and in the website, and follow the website's README.
 
-### On Railway
+### On Render
 
-`railway.json` builds the `Dockerfile`, updates the database before each version, and checks `/ready`.
+`render.yaml` sets up the backend and its database on free plans, in Frankfurt.
 
-1. Add a PostgreSQL database, then this repository as a service. Put both in the same region.
-2. Attach a volume at `/app/.data` for photos, and set `RAILWAY_RUN_UID=0` so the server can write to it. With a volume, only one copy can run and there is a short pause at each update. Use an S3-compatible bucket before you grow.
-3. Set `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `SITE_URL`, `PUBLIC_API_URL` and `WEBSITE_KEY`.
-4. Railway blocks SMTP below its Pro plan. Set `RESEND_API_KEY` and `MAIL_FROM`, or `EMAIL_TO_LOG=true` while testing.
+1. In Render, choose **New → Blueprint** and this repository. Enter the website's address for `SITE_URL`.
+2. Copy `WEBSITE_KEY` from the service's **Environment** page into the website's settings.
+3. Copy the database's **External Database URL**, then make the first owner from your own computer: `DATABASE_URL='…' pnpm staff:create`.
+
+The free plans are only for testing:
+
+- The database is deleted after 30 days, plus 14 days to upgrade it. There are no backups.
+- The server sleeps after 15 minutes without visitors and takes about a minute to wake. Emails, refunds and cancelling unpaid orders wait until then.
+- Photos are kept in the database (`MEDIA_IN_DATABASE`), which holds 1 GB.
+- SMTP is blocked, so emails only go to the log (`EMAIL_TO_LOG`). `RESEND_API_KEY` works.
+
+Before taking real orders, use paid plans for both, set up email, and move photos to a bucket. Photos already in the database have to be uploaded again.
 
 ### Card payments with Flutterwave
 

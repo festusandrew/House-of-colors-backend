@@ -283,6 +283,12 @@ export const media = pgTable("media", {
   createdAt: created(),
 });
 
+/** The photos themselves, only on hosts with nowhere else to keep them. */
+export const mediaFiles = pgTable("media_files", {
+  path: text().primaryKey(),
+  body: bytes("body").notNull(),
+});
+
 export const subscribers = pgTable("subscribers", {
   email: text().primaryKey(),
   /** Used in the confirm and unsubscribe links. */

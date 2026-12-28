@@ -48,6 +48,15 @@ const discountBody = z.object({
   minimum: d.kind === "code" ? d.minimum : 0, oncePerCustomer: d.kind === "code" && d.oncePerCustomer,
 }));
 
+// A large photo needs over 100 MB while it is resized. One at a time keeps a small server from running out.
+sharp.cache(false);
+let last: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const mine = last.then(work);
+  last = mine.catch(() => {});
+  return mine;
+}
+
 export const adminCatalogRoutes = (ctx: Context): FastifyPluginAsyncZod => async (app) => {
   // ---- Products
   const tags = ["Admin: products"];
@@ -143,16 +152,13 @@ export const adminCatalogRoutes = (ctx: Context): FastifyPluginAsyncZod => async
     const file = await request.file();
     if (!file) throw invalid("Choose a photo to upload.");
     const input = await file.toBuffer();
-    let image;
-    try {
+    const image = await inTurn(async () => {
       // Drawn again from its pixels, which removes hidden details such as where it was taken, and anything that is not a picture.
       const source = sharp(input, { limitInputPixels: 60_000_000 });
       const { format } = await source.metadata();
       if (!["jpeg", "png", "webp"].includes(format)) throw new Error("Wrong format");
-      image = await source.rotate().resize(1800, 1800, { fit: "inside", withoutEnlargement: true }).webp({ quality: 84 }).toBuffer({ resolveWithObject: true });
-    } catch {
-      throw invalid("That file isn’t a photo we can use. Choose a JPG, PNG or WebP.");
-    }
+      return source.rotate().resize(1800, 1800, { fit: "inside", withoutEnlargement: true }).webp({ quality: 84 }).toBuffer({ resolveWithObject: true });
+    }).catch(() => { throw invalid("That file isn’t a photo we can use. Choose a JPG, PNG or WebP."); });
     const path = `media/${randomUUID()}.webp`;
     const { width, height, size } = image.info;
     await ctx.storage.put(path, image.data);

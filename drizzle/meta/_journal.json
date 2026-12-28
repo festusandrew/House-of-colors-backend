@@ -15,6 +15,13 @@
       "when": 1798477175442,
       "tag": "0001_flutterwave",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798479077233,
+      "tag": "0002_media_files",
+      "breakpoints": true
     }
   ]
 }

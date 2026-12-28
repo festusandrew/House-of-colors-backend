@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.ts";
 import { createResend } from "../src/lib/mailer.ts";
@@ -62,4 +63,29 @@ describe("sending email over the web", () => {
     expect(loadConfig({ ...live, EMAIL_TO_LOG: "true", FLUTTERWAVE_SECRET_KEY: "FLWSECK_TEST-x" }).EMAIL_TO_LOG).toBe(true);
     expect(() => loadConfig({ ...live, EMAIL_TO_LOG: "true", FLUTTERWAVE_SECRET_KEY: "FLWSECK-x" })).toThrow(/only for test sites/);
   });
+});
+
+describe("photos kept in the database", () => {
+  it("are handed out by this server, and only real ones", async () => {
+    const shop = await startStore({ env: { MEDIA_IN_DATABASE: "true" } });
+    try {
+      const editor = await shop.staff("editor");
+      const photo = await sharp({ create: { width: 40, height: 50, channels: 3, background: "#1142b8" } }).png().toBuffer();
+      const body = Buffer.concat([Buffer.from('--x\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\nContent-Type: image/png\r\n\r\n'), photo, Buffer.from("\r\n--x--\r\n")]);
+      const { url } = (await editor.send("POST", "/admin/media", body, { "content-type": "multipart/form-data; boundary=x" })).json().data;
+      expect(url).toMatch(/^http:\/\/localhost:4000\/media\/[0-9a-f-]{36}\.webp$/);
+      const shown = await shop.app.inject(new URL(url).pathname);
+      expect(shown.headers).toMatchObject({ "content-type": "image/webp", "cache-control": expect.stringContaining("immutable") });
+      expect(await sharp(shown.rawPayload).metadata()).toMatchObject({ format: "webp", width: 40, height: 50 });
+      expect((await shop.app.inject("/media/00000000-0000-0000-0000-000000000000.webp")).statusCode).toBe(404);
+      expect((await shop.app.inject("/media/..%2Fsecret.webp")).statusCode).toBe(400);
+    } finally { await shop.stop(); }
+  });
+});
+
+it("uses the address Render gives it, unless told otherwise", () => {
+  const env = { DATABASE_URL: "postgres://x", RENDER_EXTERNAL_URL: "https://api.onrender.com" };
+  expect(loadConfig(env).PUBLIC_API_URL).toBe("https://api.onrender.com");
+  expect(loadConfig({ ...env, PUBLIC_API_URL: "https://api.shop.com" }).PUBLIC_API_URL).toBe("https://api.shop.com");
+  expect(loadConfig({ DATABASE_URL: "postgres://x" }).PUBLIC_API_URL).toBe("http://localhost:4000");
 });
